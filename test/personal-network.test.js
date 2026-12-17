@@ -9,7 +9,7 @@ import { AppError } from '../src/errors.js';
 import { detectProtocol, parsePersonalNode, personalNode, personalRoute } from '../src/personal-network.js';
 import { PersonalRuntime, PersonalService } from '../src/personal-service.js';
 import { systemProxyRelay } from '../src/system-proxy.js';
-import { temporaryDirectory, eventually, websiteFixture, socksProxyFixture, httpProxyFixture, listen, trackSockets } from './helpers.js';
+import { waitForChromeProbe, temporaryDirectory, eventually, websiteFixture, socksProxyFixture, httpProxyFixture, listen, trackSockets } from './helpers.js';
 
 const config = { host:'192.0.2.11', port:9010, username:'sample', password:'sample-pass' };
 const verified = 'ip=203.0.113.8\nloc=PH\n';
@@ -495,7 +495,7 @@ test('Personal network · pasted node with a restricted direct source is re-dete
     await service.init();
     const pasted = await service.command('parse',{raw:endpoint+':'+proxy.config.username+':'+proxy.config.password});
     await service.command('test',{config:pasted});
-    await eventually(()=>service.snapshot().status !== 'testing');
+    await waitForChromeProbe(service);
     const snap = service.snapshot();
     assert.equal(snap.status,'network_ok',snap.error?.message);
     assert.equal(pasted.protocol,'auto');

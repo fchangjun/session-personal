@@ -139,7 +139,7 @@ try {
   for (const file of ['helpers.js',...tests]) await copyFile(join(root,'test',file),join(stage,'test',file));
   run(node,['--test','--test-concurrency=1',
     ...tests.map(file => join('test',file))],{
-    cwd:stage,env:{...env,CHECKOUT_TEST_CHROME:'1'},timeout:360000,stdio:'inherit',
+    cwd:stage,env:{...env,CHECKOUT_TEST_CHROME:'1'},timeout:12 * 60_000,stdio:'inherit',
   });
   run('/usr/bin/codesign',['--verify','--deep','--strict',app]);
   assert.equal(await digest(image),original,'安装镜像在验收期间发生了变化，请重新验证。');

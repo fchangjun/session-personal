@@ -4,7 +4,7 @@ import { existsSync, promises as fs } from 'node:fs';
 import { EventEmitter } from 'node:events';
 import { join } from 'node:path';
 import { PersonalService, PersonalRuntime, readTrace } from '../src/personal-service.js';
-import { chromeFixtureTimeout, temporaryDirectory, eventually, websiteFixture, httpProxyFixture, socksProxyFixture } from './helpers.js';
+import { chromeFixtureTimeout, waitForChromeProbe, temporaryDirectory, eventually, websiteFixture, httpProxyFixture, socksProxyFixture } from './helpers.js';
 import { completeCard, completeNode, defaultPlan, isExpired, plans, copyAddress } from '../desktop/rust/ui/model.js';
 import { parseCardText } from '../public/card-parser.js';
 
@@ -106,7 +106,7 @@ async function serviceFixture(t,{ installed = true }={}) {
 }
 async function verified(service, config = node) {
   await service.command('test',{config});
-  await eventually(()=>service.snapshot().status!=='testing');
+  await waitForChromeProbe(service);
   assert.equal(service.snapshot().status,'network_ok');
   await service.command('login',{token:'valid-token'});
   await service.manager.operation.task;

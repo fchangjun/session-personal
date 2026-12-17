@@ -9,7 +9,7 @@ import { normalizeEnvironment } from '../src/browser-config.js';
 import { Store } from '../src/store.js';
 import { BrowserRuntime } from '../src/browser-runtime.js';
 import { SessionManager } from '../src/session-manager.js';
-import { chromeFixtureTimeout, temporaryDirectory, listen, trackSockets, eventually } from './helpers.js';
+import { chromeFixtureTimeout, waitForChromeProbe, temporaryDirectory, listen, trackSockets, eventually } from './helpers.js';
 
 // Test card and billing data are sent only to loopback fixtures.
 const details = {
@@ -316,7 +316,7 @@ test('chrome fills the checkout frames and releases the temporary profile', {
   assert.deepEqual(await fs.readdir(store.sessions), []);
 });
 
-const personalChrome = {skip:process.env.CHECKOUT_TEST_CHROME !== '1',timeout:60000};
+const personalChrome = {skip:process.env.CHECKOUT_TEST_CHROME !== '1',timeout:90000};
 async function personalCheckout(t, {local = false, ...options} = {}) {
   const { PersonalRuntime, PersonalService } = await import('../src/personal-service.js');
   const { httpProxyFixture } = await import('./helpers.js');
@@ -346,7 +346,7 @@ async function personalCheckout(t, {local = false, ...options} = {}) {
     assert.deepEqual(launches,[]);
   } else {
     await service.command('test',{config:proxy.config});
-    await eventually(() => service.snapshot().status !== 'testing');
+    await waitForChromeProbe(service);
   }
   assert.equal(service.snapshot().status,'network_ok',JSON.stringify(service.snapshot()));
   await service.command('login',{token:'valid-token'});

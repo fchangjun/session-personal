@@ -10,6 +10,12 @@ import { execFileSync } from 'node:child_process';
 // shared macOS runners. Keep the service and checkout fixtures in sync.
 export const chromeFixtureTimeout = 15000;
 
+// The probe spans a browser launch, a network check, and profile cleanup.
+// Return on either success or error so callers still assert the exact state.
+export function waitForChromeProbe(service) {
+  return eventually(() => service.snapshot().status !== 'testing', 45000);
+}
+
 export async function temporaryDirectory() { return fs.mkdtemp(path.join(os.tmpdir(), 'session-launcher-test-')); }
 export async function listen(server) {
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
