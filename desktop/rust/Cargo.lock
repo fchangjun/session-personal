@@ -1709,7 +1709,7 @@ dependencies = [
 
 [[package]]
 name = "session-personal"
-version = "2.0.5"
+version = "1.0.0"
 dependencies = [
  "muda",
  "objc2-app-kit",

@@ -23,12 +23,14 @@ test('source · macOS, Cargo and npm agree on version and license', async () => 
   const lock = JSON.parse(await read(join(root, 'package-lock.json')));
   const manifest = JSON.parse(await read(join(root, 'package.json')));
   const cargo = await read(join(crate, 'Cargo.toml'));
+  const cargoLock = await read(join(crate, 'Cargo.lock'));
   const info = await read(join(crate, 'Info.plist'));
   assert.equal(lock.version, version);
   assert.equal(lock.packages[''].version, version);
   assert.equal(lock.packages[''].license, manifest.license);
   assert.equal(manifest.license, 'PolyForm-Noncommercial-1.0.0');
   assert.equal(cargo.match(/^version = "(.+)"$/m)?.[1], version);
+  assert.equal(cargoLock.match(/^name = "session-personal"\r?\nversion = "(.+)"$/m)?.[1], version);
   assert.equal(cargo.match(/^license = "(.+)"$/m)?.[1], manifest.license);
   assert.equal(info.match(/CFBundleVersion<\/key>\s*<string>([^<]+)/)?.[1], buildNumber);
   assert.equal(info.match(/CFBundleShortVersionString<\/key>\s*<string>([^<]+)/)?.[1], version);

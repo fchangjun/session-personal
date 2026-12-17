@@ -4,7 +4,7 @@
 
 ## 1. 准备版本
 
-1. 同步 `package.json`、`package-lock.json`、`desktop/rust/Cargo.toml`、`Cargo.lock`、`Info.plist` 和安装说明中的版本，递增 `macOSBuild`。编辑[更新记录](../CHANGELOG.md)。
+1. 首发版本为 `1.0.0`，内部构建号从 `1` 开始。同步 `package.json`、`package-lock.json`、`desktop/rust/` 下的 `Cargo.toml`、`Cargo.lock`、`Info.plist` 和 `使用前请读.txt`。后续发布时同步递增内部构建号 `macOSBuild` 与 `CFBundleVersion`。更新[安装说明](install.md)和[更新记录](../CHANGELOG.md)。
 2. 在 Apple 芯片 Mac 上执行[完整检查](development.md)，确认至少有一次从干净源码开始的构建。检查镜像里的使用说明、隐私提示和第三方许可。
 3. 记下提交哈希。发布后不要替换同一标签下的文件。需要重打包时，使用新版本号或新的预览序号。
 
@@ -14,7 +14,7 @@
 
 ```sh
 npm run desktop:preview
-node scripts/prepare-assets.js preview.1
+node scripts/prepare-assets.js preview
 ```
 
 `desktop:preview` 依次执行单元测试、集成测试、WebKit 窗口测试、打包和安装副本验收。该渠道对主程序和内置服务使用普通临时签名，未开启强化运行时。安装副本的系统检查结果保存在 `outputs/preview-<版本>-arm64/` 的 `.assessment.json` 文件中，可用 `npm run desktop:verify:preview` 复验。
@@ -35,14 +35,18 @@ node scripts/prepare-assets.js stable
 
 ## 3. 草稿与发布
 
-在 GitHub 新建 Release 草稿，将目标指向实际构建的提交。预览版标签形如 `v2.0.5-preview.1`，正式版形如 `v2.0.5`。上传 `outputs/<标签>/` 里的 DMG 及校验文件，说明主要变化、兼容环境、签名状态、限制、安装和升级步骤，并注明[非商业许可](../LICENSE)。
+在 GitHub 新建 Release 草稿，将目标指向实际构建的提交。`preview` 保留应用版本号，例如 `v1.0.0` 对应 `Session-1.0.0-macOS-arm64.dmg`，同时在 GitHub 标为 Pre-release。
+
+`stable` 也会使用不带后缀的标签，两种渠道不能共用同一标签。若某个版本计划先预览再正式发布，可在首次预览时使用 `node scripts/prepare-assets.js preview.1` 生成带序号的标签，为正式包保留不带后缀的标签。已公开的标签不得用于其他构建。
+
+上传 `outputs/<标签>/` 里的 DMG 及校验文件，说明主要变化、兼容环境、签名状态、限制、安装和升级步骤，并注明[非商业许可](../LICENSE)。
 
 在草稿中核对标签、目标提交、文件大小和摘要。正式公开后，在未登录的浏览器里验证下载和校验。将首页按钮指向本次的完整下载地址，保留版本列表入口。预览版使用明确的标签链接，详情见 [GitHub 版本链接说明](https://docs.github.com/zh/repositories/releasing-projects-on-github/linking-to-releases)。
 
 下载两个文件到同一目录后，可在该目录运行以下命令，把文件名换成实际下载的版本。
 
 ```sh
-shasum -a 256 -c Session-2.0.5-preview.1-macOS-arm64.dmg.sha256
+shasum -a 256 -c Session-1.0.0-macOS-arm64.dmg.sha256
 ```
 
 输出 `OK` 表示文件与该摘要一致。如果来源不明、校验失败或系统提示有害，请停止安装。

@@ -1,6 +1,6 @@
 # 在 Mac 上安装 Session
 
-**[下载 2.0.5 预览版 1 · Apple 芯片](https://github.com/fchangjun/session-personal/releases/download/v2.0.5-preview.1/Session-2.0.5-preview.1-macOS-arm64.dmg)**　·　[SHA-256 校验文件](https://github.com/fchangjun/session-personal/releases/download/v2.0.5-preview.1/Session-2.0.5-preview.1-macOS-arm64.dmg.sha256)　·　[历史版本](https://github.com/fchangjun/session-personal/releases)
+**[下载 Session 1.0.0 · Mac 公开预览版 · Apple 芯片](https://github.com/fchangjun/session-personal/releases/download/v1.0.0/Session-1.0.0-macOS-arm64.dmg)**　·　[SHA-256 校验文件](https://github.com/fchangjun/session-personal/releases/download/v1.0.0/Session-1.0.0-macOS-arm64.dmg.sha256)　·　[历史版本](https://github.com/fchangjun/session-personal/releases)
 
 普通临时签名，未经过 Apple 公证，macOS 可能阻止首次启动。安装前请查看下方的签名说明。也可以[从源码运行](development.md)。
 
@@ -17,7 +17,7 @@
 3. 退出旧版，打开 DMG，把「Session 个人订阅」拖到「应用程序」，推出镜像。从「应用程序」启动。
 
 > [!WARNING]
-> 2.0.5 公开预览版的应用和内置服务使用普通临时签名，未开启强化运行时，没有 Developer ID 签名，也未经过 Apple 公证。本机 Gatekeeper 分发检查未通过，下载后 macOS 可能阻止首次启动。检查工具报告缺少公证票据，并返回 `Internal Xprotect Error`，未能确认 XProtect 检查结果。请先查看 [Apple 关于安全打开 App 的说明](https://support.apple.com/zh-cn/102445)。来源无法确认、摘要不一致或系统提示应用有害时，请停止安装。无需修改全局安全设置。
+> 1.0.0 公开预览版的应用和内置服务使用普通临时签名，未开启强化运行时，没有 Developer ID 签名，也未经过 Apple 公证。本机 Gatekeeper 分发检查未通过，下载后 macOS 可能阻止首次启动。检查工具报告缺少公证票据，并返回 `Internal Xprotect Error`，未能确认 XProtect 检查结果。请先查看 [Apple 关于安全打开 App 的说明](https://support.apple.com/zh-cn/102445)。来源无法确认、摘要不一致或系统提示应用有害时，请停止安装。无需修改全局安全设置。
 
 ## 核对本次下载
 
@@ -25,14 +25,16 @@
 
 ```sh
 cd "$HOME/Downloads"
-shasum -a 256 -c Session-2.0.5-preview.1-macOS-arm64.dmg.sha256
+shasum -a 256 -c Session-1.0.0-macOS-arm64.dmg.sha256
 ```
 
-本次 DMG 的 SHA-256 为 `f80d7e323487717c0600c42debeee38678538223fa32ee87bc1a9dd6f33dfba4`。
+本次 DMG 的 SHA-256 为 `6e2739c689826530bb10ccce001e8221a3b5d3df67a690c878b7206a45e64478`。
 
-## 一眼看懂版本名
+## 如何确认装对了版本？
 
-`v2.0.5-preview.1` 是 2.0.5 的第一个公开预览包。应用设置中显示的版本为 2.0.5。预览序号、文件校验值和变更说明见对应的 GitHub 发布页。
+打开 Session 的「设置」，第一行应显示 **Session · 个人订阅 1.0.0**。本次构建号为 `1`，对应的 [GitHub 标签为 `v1.0.0`](https://github.com/fchangjun/session-personal/releases/tag/v1.0.0)，发布页上的「Pre-release」表示当前仍为公开预览版。
+
+如果你已安装首发当天带有内部版本号的包，请先结束会话、退出应用，再用本页的安装包替换。更正后显示的版本数字会变小，订阅功能保持不变。
 
 ## 更新与卸载
 

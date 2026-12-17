@@ -10,9 +10,9 @@
 
 **最后一步，你亲自在 ChatGPT 官网确认付款。**
 
-### [↓ 下载 Mac 预览版 2.0.5 · 无需编译](https://github.com/fchangjun/session-personal/releases/download/v2.0.5-preview.1/Session-2.0.5-preview.1-macOS-arm64.dmg)
+### [↓ 下载 Session 1.0.0 · Mac 公开预览版 · 无需编译](https://github.com/fchangjun/session-personal/releases/download/v1.0.0/Session-1.0.0-macOS-arm64.dmg)
 
-[安装指南](docs/install.md)　·　[版本说明与校验值](https://github.com/fchangjun/session-personal/releases/tag/v2.0.5-preview.1)　·　[所有版本](https://github.com/fchangjun/session-personal/releases)　·　[更新记录](CHANGELOG.md)　·　[从源码运行](docs/development.md)
+[安装指南](docs/install.md)　·　[版本说明与校验值](https://github.com/fchangjun/session-personal/releases/tag/v1.0.0)　·　[所有版本](https://github.com/fchangjun/session-personal/releases)　·　[更新记录](CHANGELOG.md)　·　[从源码运行](docs/development.md)
 
 Apple 芯片 Mac　·　macOS 14 及以上　·　需安装 Google Chrome　·　[仅限非商业使用](LICENSE)
 
@@ -46,7 +46,7 @@ Apple 芯片 Mac　·　macOS 14 及以上　·　需安装 Google Chrome　·�
 
 ## 第一次使用
 
-1. **运行应用。** 打开 [DMG](https://github.com/fchangjun/session-personal/releases/download/v2.0.5-preview.1/Session-2.0.5-preview.1-macOS-arm64.dmg)，按[安装说明](docs/install.md)把 Session 拖入「应用程序」。默认选[本地网络](docs/screenshots/network.png)，无需额外购买节点。
+1. **运行应用。** 打开 [DMG](https://github.com/fchangjun/session-personal/releases/download/v1.0.0/Session-1.0.0-macOS-arm64.dmg)，按[安装说明](docs/install.md)把 Session 拖入「应用程序」。默认选[本地网络](docs/screenshots/network.png)，无需额外购买节点。
 2. **验证本人账号。** 点击「获取 Token」，确认浏览器中登录的账号。只在自己信任的设备上把本人的会话凭证粘贴到应用。输入框明文显示，操作前请关闭录屏和共享。
 3. **去官网核对。** 选套餐，使用本人卡片及发卡行登记地址。付款前看清邮箱、币种、总价和续费条款。完成后结束会话，关闭本次独立窗口。
 

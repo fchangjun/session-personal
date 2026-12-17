@@ -282,7 +282,12 @@ fn main() {
             }
         });
     #[cfg(feature = "smoke")]
-    let builder = builder.with_initialization_script(include_str!("../smoke.js"));
+    let builder = builder.with_initialization_script(concat!(
+        "const expectedSessionVersion = '",
+        env!("CARGO_PKG_VERSION"),
+        "';\n",
+        include_str!("../smoke.js")
+    ));
     let web = builder
         .with_url(HOME)
         .build(&window)

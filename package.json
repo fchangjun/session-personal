@@ -1,7 +1,7 @@
 {
   "name": "session-personal",
-  "version": "2.0.5",
-  "macOSBuild": "205",
+  "version": "1.0.0",
+  "macOSBuild": "1",
   "private": true,
   "type": "module",
   "dependencies": {

@@ -207,6 +207,7 @@ test('Personal packaging · versioned downloads use verified bytes, separate cha
     signatures:{app:signature,helper:signature},assessment:{gatekeeperExit:3}};
   await writeFile(file+'.assessment.json',JSON.stringify({...report,channel:'internal'}));
   await assert.rejects(prepareAssets(dir,'preview.1','arm64'), /验收记录/);
+  await assert.rejects(prepareAssets(dir,'preview','arm64'), /验收记录/);
   await writeFile(file+'.assessment.json',JSON.stringify(report));
   await assert.rejects(prepareAssets(dir,'stable','arm64'),{code:'ENOENT'});
   await assert.rejects(prepareAssets(dir,'../preview.1','arm64'), /预览编号/);
@@ -215,7 +216,12 @@ test('Personal packaging · versioned downloads use verified bytes, separate cha
   assert.equal(asset.tag, 'v'+version+'-preview.1');
   const staged = join(asset.folder,asset.name);
   assert.equal(await readFile(staged+'.sha256','utf8'),digest+'  '+asset.name+'\n');
+  const first = await prepareAssets(dir,'preview','arm64');
+  assert.equal(first.tag,'v'+version);
+  assert.equal(first.name,'Session-'+version+'-macOS-arm64.dmg');
+  assert.equal(await readFile(join(first.folder,first.name+'.sha256'),'utf8'),digest+'  '+first.name+'\n');
   await writeFile(file,'changed');
+  await assert.rejects(prepareAssets(dir,'preview','arm64'),{code:'EEXIST'});
   await assert.rejects(prepareAssets(dir,'preview.1','arm64'),{code:'EEXIST'});
   await assert.rejects(prepareAssets(dir,'preview.2','arm64'), /摘要不符/);
   assert.equal(await readFile(staged,'utf8'),'fixture');
@@ -224,5 +230,7 @@ test('Personal packaging · versioned downloads use verified bytes, separate cha
   const official = imageName(version,'arm64','release');
   await writeFile(join(stable,official),'fixture');
   await writeFile(join(stable,official+'.sha256'),digest+'  '+official+'\n');
+  await assert.rejects(prepareAssets(dir,'stable','arm64'),{code:'EEXIST'});
+  await rm(first.folder,{recursive:true});
   assert.equal((await prepareAssets(dir,'stable','arm64')).tag,'v'+version);
 });

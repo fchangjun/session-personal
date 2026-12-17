@@ -24,6 +24,11 @@ document.addEventListener('DOMContentLoaded',async () => {
     await ready('boot',() => window.sessionReceive && $('country').options.length > 1);
     await new Promise(resolve => setTimeout(resolve,200));
     await ready('local network',() => !$('next').disabled && $('localMode').checked && $('nodeFields').hidden);
+    await window.sessionMenu('settings');
+    const label = $('preview').hidden ? ' ' + expectedSessionVersion : ' · 开发预览';
+    await ready('version in settings',() => $('sheet').open &&
+      $('sheetContent').firstElementChild?.textContent === 'Session · 个人订阅' + label);
+    $('dismiss').click();
     await window.sessionMenu('releases');
     await ready('release page',() => !$('toast').hidden && $('toast').textContent.includes('GitHub'));
     $('next').click();
