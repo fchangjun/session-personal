@@ -1,57 +1,56 @@
-# Session 个人订阅
+<div align="center">
 
-在 Mac 上核对本人的 ChatGPT 账号、查看个人套餐，并在独立的 Chrome 窗口中预填结账资料。你也可以直接在官网填写。**付款、条款确认和银行验证始终由本人在官网完成。**
+# Session · ChatGPT 自助订阅助手
 
-本项目由社区独立开发，与 OpenAI 和各网络服务商没有隶属关系。源码基于 2.0.5，按 [PolyForm Noncommercial 1.0.0](LICENSE) 公开，供非商业学习、研究和实践使用。商业使用需另行获得授权。
+### 想订 Plus 或 Pro，为什么要先把账号交给代充？
 
-![默认选择本地网络的桌面界面](docs/screenshots/network.png)
+在自己的 Mac 上对比套餐、核对账号、填好账单。**最后一步，你亲自在 ChatGPT 官网确认付款。**
 
-## 从源码运行
+**[从源码运行](docs/development.md)**　·　[Mac 安装包进度](docs/install.md)　·　[更新记录](CHANGELOG.md)　·　[隐私说明](SECURITY.md)
 
-使用 Apple 芯片 Mac 和 macOS 14 或更高版本。请准备以下环境。
+Apple 芯片 Mac　·　macOS 14 及以上　·　需安装 Google Chrome　·　[仅限非商业使用](LICENSE)
 
-- Google Chrome 安装在 `/Applications/Google Chrome.app`。
-- Xcode 命令行工具、Rust 1.88 或更新版及 Cargo。建议使用稳定版工具链。
-- Node.js 22.15 或更新版和 npm。推荐 Node.js 24。
+</div>
 
-在仓库根目录执行以下命令。第一次安装和编译需要下载锁定的 npm 包和 Rust 依赖。
+## 同一档 Pro，两个参考价差了约 ¥390
 
-```sh
-npm ci --ignore-scripts
-npm start
-```
+在 2026 年 10 月 13 日的[历史快照](desktop/rust/ui/model.js)里，Pro 200 的菲律宾报价折合约 **¥944**，美国报价折合约 **¥1,334**。Plus、Go 和各档 Pro 放在同一屏，原币金额、人民币估算和当前账号一起看。
 
-看到「开发预览」后即可使用。安装依赖后也可双击 [启动预览.command](启动预览.command)。只想用模拟数据体验流程，可运行 `npm run desktop:smoke`，测试窗口会自动操作并退出。
+![Session 套餐页，显示已核对的邮箱、当前套餐、菲律宾与美国的历史报价](docs/screenshots/plans.png)
 
-## 使用流程
+快照只供比较。可订地区、套餐、税费、实付金额和续费条件以本人账号在官网看到的内容为准。请遵守所在地要求和服务条款。
 
-1. **配置网络**。默认沿用 Mac 的网络设置，无需节点。选择自有节点时需先通过连接测试。请遵守服务条款和所在地的使用限制。
-2. **验证账号**。只使用本人的会话凭证。凭证会在输入框内明文显示，请避开录屏和屏幕共享。应用在独立的 Chrome 窗口里核对登录结果。如需人工验证，请在该窗口完成，再点击「重新检查登录」。
-3. **选择套餐**。核对邮箱后再选择。界面中的套餐和价格来自历史快照，实际可用性、金额和续费条件以官网为准。[查看模拟套餐界面](docs/screenshots/plans.png)
-4. **填写资料**。使用本人的卡片与登记地址，或选择「在官网手动填写」。提交前请自行核对官网信息。完成操作后结束会话。
+## 最怕付完款，才发现订到了另一个号
 
-**隐私提醒**　勾选保存后，应用可能在本机钥匙串中保存完整卡号、有效期和账单地址。导出的 JSON 含邮箱与账单地址。请勿把凭证、卡片、节点或导出文件发给任何人。详见[数据存储与清理](SECURITY.md)。
+浏览器里登着工作邮箱，想升级的却是私人号。Session 会为这次订阅单独开一个 Chrome 窗口，不用先退出日常浏览器。
 
-## 构建和测试
+- **核对账号。** 登录后显示官网核实的邮箱。凭证中带的邮箱与官网不符时，流程会停下。预填前还会再核对一次。
+- **选好套餐。** Session 帮你打开对应的官网结账流程。需要人机验证时，在原窗口完成后点「重新检查登录」。
+- **付款自己来。** 可以让 Session 预填资料，也可以点「在官网手动填写」，只在官网输入卡号。条款、银行验证和最终付款都由你确认。
 
-| 命令 | 用途 |
-| --- | --- |
-| `npm run desktop:build` | 构建本机应用，输出到 `outputs/Session 个人订阅.app` |
-| `npm run desktop:check` | 运行 Rust 测试、Chrome 集成测试和打包后的 WebKit 窗口测试 |
-| `npm run desktop:dist` | 构建本机应用与只读 DMG |
-| `npm run desktop:verify` | 核对 DMG、安装副本、签名、启动和模拟流程，通过后生成或校验 SHA-256 |
+## 上次这个账号，用的是哪张卡？
 
-本机构建使用临时签名，未经 Apple 公证。遇到系统安全警告请停止安装。打包应用自带 Node.js，运行时还需要系统 WebKit 和已安装的 Chrome。
+选择保存后，下次核对到同一个邮箱，Session 会带回关联的卡片和账单地址。看一眼尾号，补上本次安全码，省掉再找一遍街道、城市和邮编的工夫。遇到需要手填的字段，也可以逐项复制。
 
-## 代码导览
+![使用模拟资料展示按邮箱匹配的上次预填套餐、卡片尾号及可逐项复制的账单地址](docs/screenshots/billing.png)
 
-| 目录 | 内容 |
-| --- | --- |
-| [desktop/rust/src](desktop/rust/src) | Rust 窗口、步骤校验、钥匙串、导出与子进程通信 |
-| [desktop/rust/ui](desktop/rust/ui) | 打包进 Rust 可执行文件的 WebKit 界面 |
-| [src](src) | Node.js 子进程、Playwright 浏览器操作、网络与账号核对 |
-| [public](public) | 共享解析逻辑、个人套餐信息和本地邮编数据 |
-| [scripts](scripts) | 开发预览、macOS 图标、打包与验收脚本 |
-| [test](test) | 模拟网站、网络、账号、界面、结账与打包测试 |
+截图使用模拟账号和账单。「曾预填」只表示表单填过，扣款结果请在官网查账单。
 
-继续阅读[开发与验证](docs/development.md)、[贡献指南](CONTRIBUTING.md)和[第三方许可](THIRD_PARTY_NOTICES.md)。截图来自隔离的界面测试，使用模拟资料。
+## 第一次使用
+
+1. **运行应用。** 当前已[公开源码](docs/development.md)，[预览安装包](docs/install.md)尚未开放下载。默认选[本地网络](docs/screenshots/network.png)，无需额外购买节点。
+2. **验证本人账号。** 点击「获取 Token」，确认浏览器中登录的账号。只在自己信任的设备上把本人的会话凭证粘贴到应用。输入框明文显示，操作前请关闭录屏和共享。
+3. **去官网核对。** 选套餐，使用本人卡片及发卡行登记地址。付款前看清邮箱、币种、总价和续费条款。完成后结束会话，关闭本次独立窗口。
+
+> [!IMPORTANT]
+> 会话凭证可以用来访问账号，切勿发给任何人。勾选保存后，完整卡号、有效期及账单地址会写入本机钥匙串。安全码每次重填。导出的 JSON 含邮箱和明文账单地址。[了解哪些数据会保留、如何清理](SECURITY.md)
+
+## 下次更新去哪找？
+
+打开 Session 的「设置 → 在 GitHub 查看新版本」，或直接访问[全部版本](https://github.com/fchangjun/session-personal/releases)。只在点击时打开浏览器，更新由你手动安装。也可以在仓库右上角选择 [**Watch → Custom → Releases**](https://docs.github.com/en/subscriptions-and-notifications/get-started/configuring-notifications#about-custom-notifications) 订阅发布通知。
+
+## 给想读源码的人
+
+Rust 和系统 WebKit 负责桌面界面、流程校验和钥匙串。打包应用自带 Node.js，Playwright 驱动本机 Chrome。[开发与测试](docs/development.md) · [发布流程](docs/releasing.md) · [贡献指南](CONTRIBUTING.md) · [第三方声明](THIRD_PARTY_NOTICES.md)
+
+Session 由社区独立开发，与 OpenAI 及网络服务商无隶属关系。源码及应用按 [PolyForm Noncommercial 1.0.0](LICENSE) 提供，欢迎非商业学习、修改与分享。商业使用需另行获得授权。

@@ -1,0 +1,24 @@
+# 在 Mac 上安装 Session
+
+**当前进度**　2.0.5 已公开源码，预览安装包尚未开放下载。可以先[从源码运行](development.md)，或关注 [GitHub Releases](https://github.com/fchangjun/session-personal/releases)。
+
+## 这台 Mac 能用吗？
+
+- 在苹果菜单里点「关于本机」，确认芯片为 Apple 系列，macOS 版本为 14 或更高。
+- 需要 [Google Chrome](https://www.google.com/chrome/)，安装在「应用程序」文件夹。即使你平时使用 Safari，本工具也需要 Chrome。
+- DMG 中的应用已包含 Node.js 和 Playwright。安装包用户无需安装编译工具。当前未提供 Intel Mac、Windows 或 Linux 安装包。
+
+## 从发布页安装
+
+1. 从[本项目发布页](https://github.com/fchangjun/session-personal/releases)打开所需版本，阅读签名说明，在 Assets 里选择文件名以 `macOS-arm64.dmg` 结尾的文件。`Source code` 是开发者使用的源代码压缩包。
+2. 需要校验时，同时下载同名的 `.dmg.sha256`。在两个文件所在的文件夹打开终端，运行 `shasum -a 256 -c` 加空格，再将校验文件拖进终端，按回车。输出 `OK` 表示与发布的摘要一致。校验和不能验证开发者身份。
+3. 退出旧版，打开 DMG，把「Session 个人订阅」拖到「应用程序」，推出镜像。从「应用程序」启动。
+
+> [!WARNING]
+> 本机临时签名的预览构建没有 Developer ID 签名，也未经过 Apple 公证。macOS 可能阻止启动。请先查看 [Apple 关于安全打开 App 的说明](https://support.apple.com/zh-cn/102445)。来源无法确认、摘要不一致或系统提示应用有害时，请停止安装。无需修改全局安全设置。
+
+## 更新与卸载
+
+在「设置」或 Mac 菜单栏的 Session 菜单中选择「在 GitHub 查看新版本」，核对版本号和更新记录。先结束会话、退出应用，再将新版拖入「应用程序」替换旧版。应用不会在后台下载更新。
+
+删除应用不会自动移除钥匙串资料和已导出的 JSON。需要清除时，请先按[隐私说明](../SECURITY.md)操作。

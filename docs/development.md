@@ -1,5 +1,18 @@
 # 开发与验证
 
+## 从源码运行
+
+请使用 Apple 芯片 Mac 和 macOS 14 或更高版本。将 Google Chrome 安装在 `/Applications/Google Chrome.app`，准备 Xcode 命令行工具、Rust 1.88 或更新版及 Cargo、Node.js 22.15 或更新版和 npm。建议使用稳定版 Rust 和 Node.js 24。
+
+在仓库根目录执行以下命令。首次运行需要下载依赖。
+
+```sh
+npm ci --ignore-scripts
+npm start
+```
+
+看到「开发预览」即可开始使用。安装依赖后也可双击[启动预览.command](../启动预览.command)。想先看完整流程可运行 `npm run desktop:smoke`，模拟窗口自动操作后退出，无需登录或输入支付资料。
+
 ## 从窗口到 Chrome
 
 桌面端使用 Rust、系统 WebKit 和本机 Node.js 子进程。开发预览从源码目录启动服务，应用包从自身的 `Contents/Helpers/node` 和 `Contents/Resources/launcher/` 启动服务。打包时使用根目录的 npm 锁文件。
@@ -33,12 +46,14 @@ npm run desktop:check
 
 ## 打包
 
+如只需生成应用可运行 `npm run desktop:build`。生成本机临时签名的只读镜像并验证安装副本时使用以下命令。
+
 ```sh
 npm run desktop:dist
 npm run desktop:verify
 ```
 
-打包脚本使用 Swift 生成应用图标，按文件清单复制服务模块，并为内置 Node.js 和应用添加本机临时签名。如果当前 Node.js 安装缺少授权文件，请将 `NODE_LICENSE_PATH` 设为该版本的 LICENSE 文件路径。镜像验收会在临时目录中拷出应用、弹出镜像并检查安装副本。生成的本机产物在 `outputs/`，不随源码提交。
+打包脚本使用 Swift 生成应用图标，按文件清单复制服务模块，并为内置 Node.js 和应用添加本机临时签名。如果当前 Node.js 安装缺少授权文件，请将 `NODE_LICENSE_PATH` 设为该版本的 LICENSE 文件路径。镜像验收会在临时目录中拷出应用、弹出镜像并检查安装副本。构建过程会替换主程序中的本机路径，并从锁定的 Cargo 依赖收集许可。生成的本机产物在 `outputs/`，不随源码提交。临时签名未经过 Apple 公证，macOS 可能会阻止启动。对外分发请先阅读[发布流程](releasing.md)。
 
 - `desktop:internal` 生成临时签名的测试镜像。它会关闭该构建的强化运行时，不能作为正式分发包。使用 `desktop:verify:internal` 复验。
 - `desktop:release` 仅供有权签名和分发的维护者使用。此命令会将应用和镜像提交给 Apple 公证，需要本机 Developer ID 身份指纹 `SESSION_DEVELOPER_ID` 和钥匙串公证配置名 `SESSION_NOTARY_PROFILE`。使用 `desktop:verify:release` 复验。不要在仓库中保存签名材料。
