@@ -23,12 +23,13 @@ fn verified() -> Value {
 }
 
 // Only native constants can reach the default browser. No node, credentials,
-// user-specified URL or referrer is passed to either destination.
+// user-specified URL or referrer is passed to the destination.
 const NODE_PROVIDER_PAGE: &str = "https://www.novproxy.com/";
 const SESSION_PAGE: &str = "https://chatgpt.com/api/auth/session";
+const RELEASES_PAGE: &str = "https://github.com/fchangjun/session-personal/releases";
 
 fn open_external(url: &'static str) -> Reply {
-    if !matches!(url, NODE_PROVIDER_PAGE | SESSION_PAGE) {
+    if !matches!(url, NODE_PROVIDER_PAGE | SESSION_PAGE | RELEASES_PAGE) {
         return Err(invalid());
     }
     #[cfg(not(any(test, feature = "smoke")))]
@@ -38,10 +39,10 @@ fn open_external(url: &'static str) -> Reply {
             .output()
             .is_ok_and(|result| result.status.success());
         if !opened {
-            let message = if url == NODE_PROVIDER_PAGE {
-                "无法打开 NovProxy 官网，请检查默认浏览器。"
-            } else {
-                "无法打开会话页面，请检查默认浏览器。"
+            let message = match url {
+                NODE_PROVIDER_PAGE => "无法打开 NovProxy 官网，请检查默认浏览器。",
+                RELEASES_PAGE => "无法打开 GitHub 版本页面，请检查默认浏览器。",
+                _ => "无法打开会话页面，请检查默认浏览器。",
             };
             return Err(issue("OPEN_PAGE", message));
         }
@@ -296,6 +297,12 @@ impl<W: Worker, S: Storage> Flow<W, S> {
             "parse" => self.worker.ask("parse", data),
             "test" => self.test(data),
             "useLocalNetwork" => self.use_local_network(data),
+            "openReleases" => {
+                if data != json!({}) {
+                    return Err(invalid());
+                }
+                open_external(RELEASES_PAGE)
+            }
             "openNodeProvider" => {
                 if self.testing.is_some() || self.email.is_some() || data != json!({}) {
                     return Err(invalid());
@@ -489,6 +496,23 @@ mod tests {
             f.status(json!({"status":"network_error"})).unwrap();
             assert!(f.execute("login", json!({})).is_err());
         }
+    }
+    #[test]
+    fn release_page_is_fixed_and_never_receives_session_data() {
+        let mut f = Flow::new(Fake::default(), Memory);
+        assert_eq!(
+            RELEASES_PAGE,
+            "https://github.com/fchangjun/session-personal/releases"
+        );
+        assert_eq!(f.execute("openReleases", json!({})).unwrap(), true);
+        for data in [
+            json!({"url":"https://example.test"}),
+            json!({"email":"me@example.test"}),
+            node(),
+        ] {
+            assert!(f.execute("openReleases", data).is_err());
+        }
+        assert!(f.worker.commands.is_empty());
     }
     #[test]
     fn node_provider_url_is_fixed_and_needs_no_node_or_clipboard_data() {

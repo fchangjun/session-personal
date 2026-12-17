@@ -5,11 +5,11 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, readFile, readdir, readlink, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { buildNumber, bundle, root, version } from './desktop-config.js';
 import {
-  buildChannel, checkPackageFiles, distributionGate, imageName, internalAssessment, internalGuide,
+  buildChannel, checkBuildPaths, checkPackageFiles, distributionGate, imageName, internalAssessment, internalGuide,
   releaseGuide, verifyBundleSignatures, verifyDiskImage,
 } from './personal-distribution.js';
 
@@ -72,7 +72,9 @@ try {
     run('/usr/bin/lipo',[item,'-verify_arch',process.arch === 'x64' ? 'x86_64' : process.arch]);
   }
   const binary = await readFile(native);
+  checkBuildPaths(binary, [root, homedir(), process.env.CARGO_HOME, process.env.CARGO_TARGET_DIR]);
   assert.ok(binary.includes('https://www.novproxy.com/'),'安装副本缺少 NovProxy 官网链接');
+  assert.ok(binary.includes('https://github.com/fchangjun/session-personal/releases'),'安装副本缺少版本页面链接');
   for (const asset of ['desktop/rust/ui/index.html','desktop/rust/ui/style.css','desktop/rust/ui/model.js',
     'desktop/rust/ui/app.js','public/card-parser.js','public/session-input.js',
     'public/us-billing-regions.json']) {
@@ -85,6 +87,9 @@ try {
   for (const file of ['LICENSE','THIRD_PARTY_NOTICES.md']) {
     assert.deepEqual(await readFile(join(contents,'Resources',file)),await readFile(join(root,file)),file);
   }
+  const notices = await readFile(join(contents,'Resources/Rust-Notices.txt'),'utf8');
+  for (const dep of ['tao','wry','option-ext']) assert.ok(notices.includes('/crates/'+dep+'/'));
+  assert.ok((await readFile(join(contents,'Resources/Node-LICENSE.txt'),'utf8')).includes('Node.js'));
   for (const folder of ['src','public']) {
     for (const name of await readdir(join(launcher,folder))) {
       assert.deepEqual(await readFile(join(launcher,folder,name)),await readFile(join(root,folder,name)),name);

@@ -109,6 +109,7 @@ fn install_menu() -> Menu {
         &[
             &MenuItem::with_id("settings", "设置…", true, key(Code::Comma)),
             &MenuItem::with_id("history", "账号关联记录", true, key(Code::KeyY)),
+            &MenuItem::with_id("releases", "在 GitHub 查看新版本…", true, None),
             &StdItem::separator(),
             &StdItem::hide(Some("隐藏 Session")),
             &StdItem::hide_others(Some("隐藏其他应用")),

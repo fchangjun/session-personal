@@ -8,9 +8,9 @@
 
 ## 软件
 
-- [Rust](https://www.rust-lang.org/) 依赖由 `desktop/rust/Cargo.lock` 锁定，包括 [Tao](https://github.com/tauri-apps/tao)、[Wry](https://github.com/tauri-apps/wry)、[Muda](https://github.com/tauri-apps/muda) 和 [security-framework](https://github.com/kornelski/rust-security-framework)。各版本的授权信息可用 Cargo 元数据和相应 crate 内的许可文件核对。
+- [Rust](https://www.rust-lang.org/) 依赖由 `desktop/rust/Cargo.lock` 锁定，包括 [Tao](https://github.com/tauri-apps/tao)、[Wry](https://github.com/tauri-apps/wry)、[Muda](https://github.com/tauri-apps/muda) 和 [security-framework](https://github.com/kornelski/rust-security-framework)。应用内的 `Contents/Resources/Rust-Notices.txt` 汇总了对应平台的依赖版本、许可文本及原始源码下载地址，包括未经修改的 MPL-2.0 组件。Rust 工具链提供标准库声明时一并附上 `Rust-Standard-Library.html`。
 - [Node.js](https://nodejs.org/) 的许可与内置组件声明随构建时使用的运行时复制到应用内的 `Contents/Resources/Node-LICENSE.txt`。
 - [Playwright](https://github.com/microsoft/playwright) 和 [proxy-chain](https://github.com/apify/proxy-chain) 及其依赖由 `package-lock.json` 锁定。安装时保留各 npm 包自带的许可文件。
 - WebKit 随 macOS 提供。Google Chrome 由用户另行安装。本项目未分发 Chrome。
 
-本仓库提供源代码。分发自行编译的二进制文件前，请按实际构建的依赖版本复核并附上所需的许可与声明。
+重新分发时请保留本文件、项目许可和随应用附带的第三方许可。更换工具链或依赖后，请按实际构建版本复核各项声明。

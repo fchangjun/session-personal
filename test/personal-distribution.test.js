@@ -141,3 +141,68 @@ test('Personal release · a local trial never claims to be notarized', async () 
   assert.doesNotMatch(releaseGuide(source), /试用版|临时签名/);
   assert.throws(() => releaseGuide('unrecognized guide'), /安装说明/);
 });
+
+test('Personal packaging · remaps compiler paths without splitting spaces and refuses a leaking binary', async () => {
+  const { bundleEnvironment } = await import('../scripts/desktop-config.js');
+  const { checkBuildPaths } = await import('../scripts/personal-distribution.js');
+  const path = '/build space/local cargo';
+  const flags = { RUSTFLAGS: '-C opt-level=1', CARGO_HOME:path };
+  const encoded = bundleEnvironment(flags).CARGO_ENCODED_RUSTFLAGS.split('\x1f');
+  assert.deepEqual(encoded.slice(0,2), ['-C','opt-level=1']);
+  assert.ok(encoded.includes('--remap-path-prefix='+path+'=/build/cargo'));
+  assert.equal(flags.CARGO_ENCODED_RUSTFLAGS, undefined);
+  const custom = bundleEnvironment({...flags, CARGO_ENCODED_RUSTFLAGS:'-C\x1flink-arg=a b'});
+  assert.deepEqual(custom.CARGO_ENCODED_RUSTFLAGS.split('\x1f').slice(0,2),['-C','link-arg=a b']);
+  assert.throws(() => checkBuildPaths(Buffer.from('panic at '+path+'/registry'), [path]), /构建路径/);
+  checkBuildPaths(Buffer.from('/build/cargo/registry'), ['/',undefined,path]);
+});
+
+test('Personal packaging · bundled Rust notices identify sources and contain no private paths', async t => {
+  const { rustNotices } = await import('../scripts/rust-notices.js');
+  const dir = await temporaryDirectory();
+  t.after(() => rm(dir, { recursive:true, force:true }));
+  const pkg = { name:'local-fixture', version:'1.2.3', license:'MIT',
+    manifest_path:join(dir,'Cargo.toml'), source:'registry+https://github.com/rust-lang/crates.io-index' };
+  await assert.rejects(rustNotices([pkg]), /许可文件/);
+  await writeFile(join(dir,'LICENSE-MIT'), 'Fixture license');
+  await writeFile(join(dir,'NOTICE'), 'Original attribution');
+  await writeFile(join(dir,'.env'), 'must be excluded');
+  const result = await rustNotices([{ source:null },pkg,{...pkg,version:'2.0.1'}]);
+  assert.ok(result.includes('https://crates.io/api/v1/crates/local-fixture/1.2.3/download'));
+  assert.ok(result.includes('local-fixture 2.0.1 | MIT'));
+  assert.ok(result.includes('Original attribution'));
+  assert.equal(result.split('Fixture license').length, 2);
+  assert.ok(!result.includes(dir));
+  assert.ok(!result.includes('must be excluded'));
+  await assert.rejects(rustNotices([{ ...pkg, source:'git+https://example.test' }]), /来源/);
+});
+
+test('Personal packaging · versioned downloads use verified bytes, separate channels and never overwrite existing files', async t => {
+  const { createHash } = await import('node:crypto');
+  const { version } = await import('../scripts/desktop-config.js');
+  const { prepareAssets } = await import('../scripts/prepare-assets.js');
+  const dir = await temporaryDirectory();
+  t.after(() => rm(dir, { recursive:true, force:true }));
+  const name = imageName(version,'arm64','local');
+  const file = join(dir,name);
+  const digest = createHash('sha256').update('fixture').digest('hex');
+  await writeFile(file,'fixture');
+  await assert.rejects(prepareAssets(dir,'preview.1','arm64'), {code:'ENOENT'});
+  await writeFile(file+'.sha256',digest+'  '+name+'\n');
+  await assert.rejects(prepareAssets(dir,'stable','arm64'),{code:'ENOENT'});
+  await assert.rejects(prepareAssets(dir,'../preview.1','arm64'), /预览编号/);
+  await assert.rejects(prepareAssets(dir,'preview.1','x64'), /Apple/);
+  const asset = await prepareAssets(dir,'preview.1','arm64');
+  assert.equal(asset.tag, 'v'+version+'-preview.1');
+  const staged = join(asset.folder,asset.name);
+  assert.equal(await readFile(staged+'.sha256','utf8'),digest+'  '+asset.name+'\n');
+  await writeFile(file,'changed');
+  await assert.rejects(prepareAssets(dir,'preview.1','arm64'),{code:'EEXIST'});
+  await assert.rejects(prepareAssets(dir,'preview.2','arm64'), /摘要不符/);
+  assert.equal(await readFile(staged,'utf8'),'fixture');
+  const stable = join(dir,'release-'+version+'-arm64');
+  await mkdir(stable);
+  await writeFile(join(stable,name),'fixture');
+  await writeFile(join(stable,name+'.sha256'),digest+'  '+name+'\n');
+  assert.equal((await prepareAssets(dir,'stable','arm64')).tag,'v'+version);
+});

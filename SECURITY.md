@@ -14,6 +14,10 @@
 
 开发预览和本机应用使用同一钥匙串服务 `local.session.personal`。在共用的 macOS 用户账号下，其他人可能看见已存信息。使用测试数据请优先选 `npm run desktop:smoke`，该模式使用内存存储。
 
+## 查看更新
+
+用户点击「在 GitHub 查看新版本」后，应用请系统默认浏览器打开固定的[版本列表](https://github.com/fchangjun/session-personal/releases)。链接不带账号、卡片、网络节点或本机版本信息。浏览器按自身的登录和隐私设置访问 GitHub。应用不会后台轮询或自动安装更新。
+
 ## 如何清理
 
 - 结束会话会关闭本次独立 Chrome，清理临时目录。异常退出时，下一次启动会尝试回收 `~/.config/chatgpt-session-launcher/personal-v2/sessions/` 下已确认空闲的目录。无法确认归属或仍在使用的目录会保留。

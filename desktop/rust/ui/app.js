@@ -1053,12 +1053,17 @@ async function manageCards() {
   });
   dialog('已存卡片',...(items.length ? items : [create('p','尚未保存卡片。填写新卡时可选择保存到本机钥匙串。')]),button('返回设置',settings));
 }
+async function showReleases() {
+  await ask('openReleases');
+  toast('已在默认浏览器打开 GitHub 版本页面。');
+}
 function settings() {
   const items = [
     create('div', 'Session · 个人订阅' + ($('preview').hidden ? ' ' + S.version : ' · 开发预览')),
     create('p','使用已安装的 Google Chrome 和独立的临时窗口。关闭会话后清理本次浏览数据。'),
     create('p','本地网络沿用 Mac 的系统设置。节点模式通过所填节点检测出口，连接失败时不会自动改用本地网络。'),
     button('管理已存卡片',manageCards,'picker'),
+    button('在 GitHub 查看新版本',showReleases,'picker'),
   ];
   if (S.savedNode) items.push(button('忘记已保存节点', () => confirmAction('忘记已保存节点？','删除钥匙串中的节点信息，不影响正在使用的连接。','忘记节点',async () => {
     await ask('forgetNode');
@@ -1075,6 +1080,7 @@ function settings() {
 click('history',history);
 click('settings',settings);
 window.sessionMenu = safe(name => {
+  if (name === 'releases') return showReleases();
   if (name === 'history') return history();
   if (name === 'settings') settings();
 });

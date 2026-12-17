@@ -1,0 +1,44 @@
+// Stage already verified artifacts under download-safe names. No network
+// calls, release publication, signatures or replacements are performed here.
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { root, version } from './desktop-config.js';
+import { imageName } from './personal-distribution.js';
+
+export async function prepareAssets(output, channel, arch) {
+  const stable = channel === 'stable';
+  if (!stable && !/^preview\.[1-9]\d*$/.test(channel ?? '')) {
+    throw new Error('请选择 preview.1 等预览编号或 stable 正式版。');
+  }
+  if (arch !== 'arm64') throw new Error('目前仅提供 Apple 芯片安装包。');
+  const tag = 'v' + version + (stable ? '' : '-' + channel);
+  const input = stable ? join(output, 'release-' + version + '-' + arch) : output;
+  const original = imageName(version, arch, stable ? 'release' : 'local');
+  const source = join(input, original);
+  const before = await readFile(source + '.sha256', 'utf8');
+  const folder = join(output, tag);
+  const name = 'Session-' + tag.slice(1) + '-macOS-' + arch + '.dmg';
+  await mkdir(folder);
+  try {
+    const image = join(folder, name);
+    await copyFile(source, image);
+    const hash = createHash('sha256');
+    for await (const chunk of createReadStream(image)) hash.update(chunk);
+    const digest = hash.digest('hex');
+    if (before !== digest + '  ' + original + '\n') throw new Error('安装包与验收摘要不符。');
+    await writeFile(image + '.sha256', digest + '  ' + name + '\n', { flag:'wx' });
+    return { tag, name, digest, folder };
+  } catch (error) {
+    await rm(folder, { recursive:true, force:true });
+    throw error;
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const result = await prepareAssets(join(root,'outputs'),process.argv[2],process.arch);
+  console.log(result.folder);
+  console.log(result.digest + '  ' + result.name);
+}

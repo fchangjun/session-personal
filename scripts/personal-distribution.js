@@ -2,6 +2,14 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { readdir, realpath } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 
+export function checkBuildPaths(binary, paths) {
+  for (const directory of paths) {
+    if (directory && directory !== sep && binary.includes(directory + sep)) {
+      throw new Error('主程序含有本机构建路径，请检查 Rust 路径映射。');
+    }
+  }
+}
+
 function execute(file, args) {
   return execFileSync(file, args, {
     encoding: 'utf8',

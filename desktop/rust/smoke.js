@@ -24,6 +24,8 @@ document.addEventListener('DOMContentLoaded',async () => {
     await ready('boot',() => window.sessionReceive && $('country').options.length > 1);
     await new Promise(resolve => setTimeout(resolve,200));
     await ready('local network',() => !$('next').disabled && $('localMode').checked && $('nodeFields').hidden);
+    await window.sessionMenu('releases');
+    await ready('release page',() => !$('toast').hidden && $('toast').textContent.includes('GitHub'));
     $('next').click();
     await ready('local identity',() => !$('identity').hidden && $('connected').textContent === '本地网络');
     if (!$('next').disabled || $('getToken').disabled) throw Error();

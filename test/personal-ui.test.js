@@ -48,6 +48,7 @@ async function fixture(t, size, { saved = false, missing = false } = {}) {
       window.commands.push(op);
       let result = {};
       if (op === 'openSessionPage') window.pageRequest = data;
+      if (op === 'openReleases') window.releaseRequest = data;
       if (op === 'openNodeProvider') window.providerRequest = data;
       if (op === 'paste') result = window.sampleClipboard;
       if (op === 'login') window.correctLoginPayload = Object.keys(data).length === 1 && data.token === 'fixture-token';
@@ -219,6 +220,23 @@ test('Personal desktop · a failed node can be replaced by local mode only by ex
   await page.waitForSelector('#payment:visible');
   assert.equal(await page.evaluate(()=>window.commands.filter(op=>op==='test').length),1);
   assert.equal(await page.evaluate(()=>window.commands.filter(op=>op==='fill').length),0);
+});
+
+test('Personal desktop · release links are manual, preserve drafts and send no user data',options,async t => {
+  const page = await fixture(t,[800,610]);
+  await page.check('#phMode');
+  await page.fill('#nodeRaw','sample-draft');
+  await page.click('#settings');
+  assert.deepEqual(await page.evaluate(()=>window.commands),['boot']);
+  await page.getByRole('button',{name:'在 GitHub 查看新版本'}).click();
+  assert.deepEqual(await page.evaluate(()=>window.releaseRequest),{});
+  await page.click('#dismiss');
+  await page.evaluate(()=>window.sessionMenu('releases'));
+  assert.deepEqual(await page.evaluate(()=>window.commands),['boot','openReleases','openReleases']);
+  assert.deepEqual(await page.evaluate(()=>window.releaseRequest),{});
+  assert.match(await page.textContent('#toast'),/GitHub/);
+  assert.equal(await page.inputValue('#nodeRaw'),'sample-draft');
+  assert.equal(page.url(),'https://desktop.test/');
 });
 
 test('Personal desktop · the optional provider link never sends draft fields, reads the clipboard or starts testing',options,async t => {

@@ -2,10 +2,11 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { chmod, copyFile, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { buildNumber, bundle, cargoEnvironment, crate, root, title, version } from './desktop-config.js';
-import { tmpdir } from 'node:os';
+import { buildNumber, bundle, bundleEnvironment, cargoEnvironment, crate, root, title, version } from './desktop-config.js';
+import { bundleRustNotices } from './rust-notices.js';
+import { homedir, tmpdir } from 'node:os';
 import {
-  buildChannel, checkPackageFiles, imageName, internalGuide, notarize, releaseConfig, releaseGuide,
+  buildChannel, checkBuildPaths, checkPackageFiles, imageName, internalGuide, notarize, releaseConfig, releaseGuide,
   signatureArgs, verifyBundleSignatures, verifyDiskImage,
 } from './personal-distribution.js';
 
@@ -19,7 +20,7 @@ const internal = channel === 'internal';
 const config = release ? releaseConfig(process.env) : null;
 const dist = release || internal || process.argv.includes('--dmg');
 const run = (file,args,options) => execFileSync(file,args,{stdio:'inherit',...options});
-const env = cargoEnvironment();
+const env = bundleEnvironment(cargoEnvironment());
 const output = resolve('outputs');
 const arch = process.arch;
 const filename = imageName(version,arch,channel);
@@ -64,6 +65,7 @@ async function build() {
     run('/usr/bin/plutil',['-replace',key,'-string',value,plist]);
   }
   await copyFile(join(env.CARGO_TARGET_DIR,'release/session-personal'),native);
+  checkBuildPaths(await readFile(native), [root, homedir(), env.CARGO_HOME, env.CARGO_TARGET_DIR]);
   await chmod(native,0o755);
   const icons = join(stage,'Session.iconset');
   await mkdir(icons);
@@ -85,6 +87,7 @@ async function build() {
   const license = licenses.find(file => file && existsSync(file));
   if (!license) throw new Error('找不到 Node.js 的 LICENSE。请设置 NODE_LICENSE_PATH 指向当前 Node.js 版本的授权文件。');
   await copyFile(license,join(resources,'Node-LICENSE.txt'));
+  await bundleRustNotices(resources,env);
   run('chmod',['-R','a+rX,go-w',app]);
   await checkPackageFiles(contents);
   sign(node,join(crate,'node.entitlements.plist'));
