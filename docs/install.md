@@ -1,6 +1,8 @@
 # 在 Mac 上安装 Session
 
-打开 [GitHub Releases](https://github.com/fchangjun/session-personal/releases)，下载对应版本的 **DMG 安装包**，即可省去编译步骤。也可以[从源码运行](development.md)。
+**[下载 2.0.5 预览版 1 · Apple 芯片](https://github.com/fchangjun/session-personal/releases/download/v2.0.5-preview.1/Session-2.0.5-preview.1-macOS-arm64.dmg)**　·　[SHA-256 校验文件](https://github.com/fchangjun/session-personal/releases/download/v2.0.5-preview.1/Session-2.0.5-preview.1-macOS-arm64.dmg.sha256)　·　[历史版本](https://github.com/fchangjun/session-personal/releases)
+
+普通临时签名，未经过 Apple 公证，macOS 可能阻止首次启动。安装前请查看下方的签名说明。也可以[从源码运行](development.md)。
 
 ## 这台 Mac 能用吗？
 
@@ -16,6 +18,17 @@
 
 > [!WARNING]
 > 2.0.5 公开预览版的应用和内置服务使用普通临时签名，未开启强化运行时，没有 Developer ID 签名，也未经过 Apple 公证。本机 Gatekeeper 分发检查未通过，下载后 macOS 可能阻止首次启动。检查工具报告缺少公证票据，并返回 `Internal Xprotect Error`，未能确认 XProtect 检查结果。请先查看 [Apple 关于安全打开 App 的说明](https://support.apple.com/zh-cn/102445)。来源无法确认、摘要不一致或系统提示应用有害时，请停止安装。无需修改全局安全设置。
+
+## 核对本次下载
+
+如果两个文件都保存在默认的「下载」目录，且文件名未变，可以在终端运行以下命令。
+
+```sh
+cd "$HOME/Downloads"
+shasum -a 256 -c Session-2.0.5-preview.1-macOS-arm64.dmg.sha256
+```
+
+本次 DMG 的 SHA-256 为 `f80d7e323487717c0600c42debeee38678538223fa32ee87bc1a9dd6f33dfba4`。
 
 ## 一眼看懂版本名
 

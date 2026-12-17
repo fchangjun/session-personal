@@ -4,13 +4,15 @@
 
 # Session · ChatGPT 自助订阅助手
 
-### 想订 Plus 或 Pro，为什么要先把账号交给代充？
+### 自己订 Plus / Pro，省下代充费，也不用交出账号。
 
-**省下代充服务费，账号也不用交给别人。**
+一屏对比菲律宾和美国的历史报价。核对邮箱后，自动带回这个账号保存过的账单。
 
-在自己的 Mac 上看懂价格、核对邮箱、填好账单，最后亲自在 ChatGPT 官网确认付款。
+**最后一步，你亲自在 ChatGPT 官网确认付款。**
 
-**[Mac 版本与下载](https://github.com/fchangjun/session-personal/releases)**　·　[安装说明](docs/install.md)　·　[更新记录](CHANGELOG.md)　·　[从源码运行](docs/development.md)
+### [↓ 下载 Mac 预览版 2.0.5 · 无需编译](https://github.com/fchangjun/session-personal/releases/download/v2.0.5-preview.1/Session-2.0.5-preview.1-macOS-arm64.dmg)
+
+[安装指南](docs/install.md)　·　[版本说明与校验值](https://github.com/fchangjun/session-personal/releases/tag/v2.0.5-preview.1)　·　[所有版本](https://github.com/fchangjun/session-personal/releases)　·　[更新记录](CHANGELOG.md)　·　[从源码运行](docs/development.md)
 
 Apple 芯片 Mac　·　macOS 14 及以上　·　需安装 Google Chrome　·　[仅限非商业使用](LICENSE)
 
@@ -44,7 +46,7 @@ Apple 芯片 Mac　·　macOS 14 及以上　·　需安装 Google Chrome　·�
 
 ## 第一次使用
 
-1. **运行应用。** 从[发布页](https://github.com/fchangjun/session-personal/releases)选择以 `macOS-arm64.dmg` 结尾的安装包，按[安装说明](docs/install.md)拖入「应用程序」，无需编译。默认选[本地网络](docs/screenshots/network.png)，无需额外购买节点。
+1. **运行应用。** 打开 [DMG](https://github.com/fchangjun/session-personal/releases/download/v2.0.5-preview.1/Session-2.0.5-preview.1-macOS-arm64.dmg)，按[安装说明](docs/install.md)把 Session 拖入「应用程序」。默认选[本地网络](docs/screenshots/network.png)，无需额外购买节点。
 2. **验证本人账号。** 点击「获取 Token」，确认浏览器中登录的账号。只在自己信任的设备上把本人的会话凭证粘贴到应用。输入框明文显示，操作前请关闭录屏和共享。
 3. **去官网核对。** 选套餐，使用本人卡片及发卡行登记地址。付款前看清邮箱、币种、总价和续费条款。完成后结束会话，关闭本次独立窗口。
 

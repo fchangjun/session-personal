@@ -4,7 +4,7 @@
 
 ## 2.0.5 预览版 1 · 2026 年 12 月 17 日
 
-[查看 Mac 版本与安装包](https://github.com/fchangjun/session-personal/releases)　·　[安装与更新说明](docs/install.md)
+[下载这个版本的 Mac 安装包](https://github.com/fchangjun/session-personal/releases/tag/v2.0.5-preview.1)　·　[安装与更新说明](docs/install.md)
 
 首个公开预览版提供 Apple 芯片 Mac 的 DMG 安装包，内置运行时，无需安装开发工具。应用和内置服务使用普通临时签名，没有开启强化运行时，未经 Apple 公证，macOS 可能阻止首次启动。
 
