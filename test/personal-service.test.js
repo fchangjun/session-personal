@@ -343,7 +343,9 @@ for (const protocol of ['http','socks5']) test('Personal Chrome · '+protocol+' 
     const root = await temporaryDirectory();
     const site = await websiteFixture(root);
     const proxy = await (protocol === 'http' ? httpProxyFixture : socksProxyFixture)(site);
-    const runtime = new PersonalRuntime({origin:site.origin,headless:true,ignoreHTTPSErrors:true,timeout:6000});
+    // Each login opens a fresh probe and account context. Slow Chrome starts
+    // must not mask the specific website response this fixture checks.
+    const runtime = new PersonalRuntime({origin:site.origin,headless:true,ignoreHTTPSErrors:true,timeout:15000});
     const launch = runtime.launch.bind(runtime);
     const launches=[];
     let country='PH';
