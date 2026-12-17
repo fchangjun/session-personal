@@ -4,7 +4,7 @@ import { existsSync, promises as fs } from 'node:fs';
 import { EventEmitter } from 'node:events';
 import { join } from 'node:path';
 import { PersonalService, PersonalRuntime, readTrace } from '../src/personal-service.js';
-import { temporaryDirectory, eventually, websiteFixture, httpProxyFixture, socksProxyFixture } from './helpers.js';
+import { chromeFixtureTimeout, temporaryDirectory, eventually, websiteFixture, httpProxyFixture, socksProxyFixture } from './helpers.js';
 import { completeCard, completeNode, defaultPlan, isExpired, plans, copyAddress } from '../desktop/rust/ui/model.js';
 import { parseCardText } from '../public/card-parser.js';
 
@@ -343,9 +343,7 @@ for (const protocol of ['http','socks5']) test('Personal Chrome · '+protocol+' 
     const root = await temporaryDirectory();
     const site = await websiteFixture(root);
     const proxy = await (protocol === 'http' ? httpProxyFixture : socksProxyFixture)(site);
-    // Each login opens a fresh probe and account context. Slow Chrome starts
-    // must not mask the specific website response this fixture checks.
-    const runtime = new PersonalRuntime({origin:site.origin,headless:true,ignoreHTTPSErrors:true,timeout:15000});
+    const runtime = new PersonalRuntime({origin:site.origin,headless:true,ignoreHTTPSErrors:true,timeout:chromeFixtureTimeout});
     const launch = runtime.launch.bind(runtime);
     const launches=[];
     let country='PH';

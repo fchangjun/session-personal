@@ -9,7 +9,7 @@ import { normalizeEnvironment } from '../src/browser-config.js';
 import { Store } from '../src/store.js';
 import { BrowserRuntime } from '../src/browser-runtime.js';
 import { SessionManager } from '../src/session-manager.js';
-import { temporaryDirectory, listen, trackSockets, eventually } from './helpers.js';
+import { chromeFixtureTimeout, temporaryDirectory, listen, trackSockets, eventually } from './helpers.js';
 
 // Test card and billing data are sent only to loopback fixtures.
 const details = {
@@ -273,7 +273,7 @@ async function harness(t, { currentPlan = null, mode = 'valid', entryLabel = nul
   const store = new Store(path.join(root, 'data'));
   await store.init();
   store.readEnvironment = async () => normalizeEnvironment({ networkMode: 'system', regionMode: 'manual', engine: 'chrome' });
-  const runtime = new BrowserRuntime({ origin, probeUrl: `${origin}/probe`, headless: true, ignoreHTTPSErrors: true, checkoutFrameOrigins: [paymentOrigin], timeout: 5000 });
+  const runtime = new BrowserRuntime({ origin, probeUrl: `${origin}/probe`, headless: true, ignoreHTTPSErrors: true, checkoutFrameOrigins: [paymentOrigin], timeout: chromeFixtureTimeout });
   if (acceptance) {
     state.externalRequests = 0;
     const launch = runtime.launch.bind(runtime);
@@ -324,7 +324,7 @@ async function personalCheckout(t, {local = false, ...options} = {}) {
   const ports = [origin,paymentOrigin].map(value => Number(new URL(value).port));
   const proxy = local ? null : await httpProxyFixture({port:ports[0],loopbackPorts:ports});
   if (proxy) t.after(proxy.close);
-  const runtime = new PersonalRuntime({origin,headless:true,ignoreHTTPSErrors:true,checkoutFrameOrigins:[paymentOrigin],timeout:5000});
+  const runtime = new PersonalRuntime({origin,headless:true,ignoreHTTPSErrors:true,checkoutFrameOrigins:[paymentOrigin],timeout:chromeFixtureTimeout});
   const launch = runtime.launch.bind(runtime);
   state.externalRequests = 0;
   const launches=[];

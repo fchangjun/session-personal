@@ -6,6 +6,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
+// A cold Chrome profile can take longer than five seconds to launch on
+// shared macOS runners. Keep the service and checkout fixtures in sync.
+export const chromeFixtureTimeout = 15000;
+
 export async function temporaryDirectory() { return fs.mkdtemp(path.join(os.tmpdir(), 'session-launcher-test-')); }
 export async function listen(server) {
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
