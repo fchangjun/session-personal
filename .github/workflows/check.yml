@@ -1,0 +1,29 @@
+name: Desktop checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check the Rust host
+        run: |
+          rustup default stable
+          cargo fmt --manifest-path desktop/rust/Cargo.toml -- --check
+          npm run desktop:unit
+      - name: Run local service and interface fixtures
+        run: |
+          test -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+          npm run desktop:integration
