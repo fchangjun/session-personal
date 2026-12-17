@@ -55,6 +55,7 @@ npm run desktop:verify
 
 打包脚本使用 Swift 生成应用图标，按文件清单复制服务模块，并为内置 Node.js 和应用添加本机临时签名。如果当前 Node.js 安装缺少授权文件，请将 `NODE_LICENSE_PATH` 设为该版本的 LICENSE 文件路径。镜像验收会在临时目录中拷出应用、弹出镜像并检查安装副本。构建过程会替换主程序中的本机路径，并从锁定的 Cargo 依赖收集许可。生成的本机产物在 `outputs/`，不随源码提交。临时签名未经过 Apple 公证，macOS 可能会阻止启动。对外分发请先阅读[发布流程](releasing.md)。
 
+- `desktop:preview` 生成公开预览版。主程序和内置服务使用普通临时签名，未开启强化运行时。安装副本验收会记录 macOS 的分发检查结果。使用 `desktop:verify:preview` 复验。
 - `desktop:internal` 生成临时签名的测试镜像。它会关闭该构建的强化运行时，不能作为正式分发包。使用 `desktop:verify:internal` 复验。
 - `desktop:release` 仅供有权签名和分发的维护者使用。此命令会将应用和镜像提交给 Apple 公证，需要本机 Developer ID 身份指纹 `SESSION_DEVELOPER_ID` 和钥匙串公证配置名 `SESSION_NOTARY_PROFILE`。使用 `desktop:verify:release` 复验。不要在仓库中保存签名材料。
 - 更新版本时同步 `package.json`、`package-lock.json`、`desktop/rust/Cargo.toml`、`Cargo.lock`、`Info.plist` 和安装说明。构建编号取自 `package.json` 的 `macOSBuild`。界面从 Rust 读取版本。

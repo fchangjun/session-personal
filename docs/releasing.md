@@ -13,12 +13,13 @@
 ### 预览版
 
 ```sh
-npm run desktop:dist
-npm run desktop:verify
+npm run desktop:preview
 node scripts/prepare-assets.js preview.1
 ```
 
-这条路径使用本机临时签名并保留强化运行时。主程序和内置服务的签名完整性检查不会验证开发者身份。公开预览时请在下载链接旁标明未经 Apple 公证、系统可能阻止启动，附上 [Apple 的说明](https://support.apple.com/zh-cn/102445)。在 GitHub 勾选 Pre-release。内测命令 `desktop:internal` 生成的镜像用于受控测试，单独存放。
+`desktop:preview` 依次执行单元测试、集成测试、WebKit 窗口测试、打包和安装副本验收。该渠道对主程序和内置服务使用普通临时签名，未开启强化运行时。安装副本的系统检查结果保存在 `outputs/preview-<版本>-arm64/` 的 `.assessment.json` 文件中，可用 `npm run desktop:verify:preview` 复验。
+
+临时签名的完整性检查无法验证开发者身份。公开预览时请在下载链接旁标明未经 Apple 公证、系统可能阻止启动，附上 [Apple 的说明](https://support.apple.com/zh-cn/102445)。在 GitHub 勾选 Pre-release。内测命令 `desktop:internal` 生成的镜像用于受控测试，单独存放。
 
 ### 正式版
 

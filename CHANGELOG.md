@@ -2,7 +2,11 @@
 
 安装包和对应的源代码入口见 [GitHub Releases](https://github.com/fchangjun/session-personal/releases)。每次更新请先阅读该版本的系统要求和签名说明。
 
-## 2.0.5 · 首次公开源码
+## 2.0.5 预览版 1 · 2026 年 12 月 17 日
+
+[查看 Mac 版本与安装包](https://github.com/fchangjun/session-personal/releases)　·　[安装与更新说明](docs/install.md)
+
+首个公开预览版提供 Apple 芯片 Mac 的 DMG 安装包，内置运行时，无需安装开发工具。应用和内置服务使用普通临时签名，没有开启强化运行时，未经 Apple 公证，macOS 可能阻止首次启动。
 
 - **先核对账号，再填账单。** 订阅使用单独的 Chrome 窗口，预填前再次核对邮箱。日常使用的浏览器无需退出。
 - **同屏比较个人套餐。** 菲律宾和美国的历史报价、原币金额和人民币估算放在一起，报价日期为 2026 年 10 月 13 日。

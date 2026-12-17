@@ -5,21 +5,26 @@ import { join } from 'node:path';
 import { temporaryDirectory } from './helpers.js';
 import {
   buildChannel, checkDiskImage, checkPackageFiles, checkSignatureDetails, distributionGate, imageName,
-  internalAssessment, internalGuide, notarize, releaseConfig, releaseGuide, signatureArgs,
+  adHocAssessment, guideForChannel, internalGuide, notarize, releaseConfig, releaseGuide, signatureArgs,
 } from '../scripts/personal-distribution.js';
 
 const identity = 'A1'.repeat(20);
 const profile = 'QA-profile';
 const settings = { SESSION_DEVELOPER_ID: identity, SESSION_NOTARY_PROFILE: profile };
 
-test('Personal internal · only the explicit internal channel uses bare ad-hoc signatures', () => {
+test('Personal internal · internal and preview explicitly select plain ad-hoc signatures', () => {
   assert.equal(buildChannel([]),'local');
   assert.equal(buildChannel(['--test','--internal']),'internal');
   assert.equal(buildChannel(['--release']),'release');
-  for (const mode of ['--internal','--test','--unit']) {
+  assert.equal(buildChannel(['--preview']),'preview');
+  assert.throws(()=>buildChannel(['--preview','--internal']), /混用/);
+  for (const mode of ['--internal','--preview','--test','--unit']) {
     assert.throws(()=>buildChannel(['--release',mode]),/混用/);
   }
   for (const file of ['helper','app']) {
+    assert.deepEqual(signatureArgs(null,file,'helper.plist','preview'),
+      ['--force','--sign','-','--timestamp=none',file]);
+    assert.throws(()=>signatureArgs({identity},file,null,'preview'),/不匹配/);
     assert.deepEqual(signatureArgs(null,file,'helper.plist','internal'),
       ['--force','--sign','-','--timestamp=none',file]);
     assert.throws(()=>signatureArgs({identity},file,null,'internal'),/不匹配/);
@@ -34,6 +39,9 @@ test('Personal internal · reject incorrectly signed or hardened internal binari
   const internal = 'CodeDirectory v=20400 flags=0x2(adhoc) hashes=3+7\nSignature=adhoc\n';
   const local = internal.replace('0x2(adhoc)','0x10002(adhoc,runtime)');
   const release = 'CodeDirectory v=20500 flags=0x10000(runtime)\nAuthority=Developer ID Application: QA\n';
+  assert.deepEqual(checkSignatureDetails(internal,'preview'),{signature:'ad-hoc',hardened:false});
+  assert.throws(()=>checkSignatureDetails(local,'preview'));
+  assert.throws(()=>checkSignatureDetails(release,'preview'));
   assert.deepEqual(checkSignatureDetails(internal,'internal'),{signature:'ad-hoc',hardened:false});
   assert.equal(checkSignatureDetails(local,'local').hardened,true);
   assert.equal(checkSignatureDetails(release,'release').hardened,true);
@@ -51,6 +59,8 @@ test('Personal internal · require a compressed HFS+ image and an explicit inter
   assert.throws(()=>checkDiskImage({...info,Format:'UDRW'}),/HFS/);
   assert.throws(()=>checkDiskImage({Format:'UDZO'}),/HFS/);
   const source = await readFile(new URL('../desktop/rust/使用前请读.txt', import.meta.url),'utf8');
+  assert.match(guideForChannel(source,'preview'),/公开预览版[\s\S]*普通临时签名，未开启强化运行时，没有 Developer ID 签名，尚未通过 Apple 公证/);
+  assert.throws(()=>guideForChannel(releaseGuide(source),'preview'),/预览版/);
   assert.match(internalGuide(source), /内测版[\s\S]*尚未通过 Apple 公证/);
   assert.doesNotMatch(internalGuide(source), /xattr|spctl|quarantine|仍要打开|关闭系统/);
   assert.throws(()=>internalGuide(releaseGuide(source)),/内测版/);
@@ -59,13 +69,13 @@ test('Personal internal · require a compressed HFS+ image and an explicit inter
 test('Personal internal · system assessment errors remain visible and can never certify an internal build', () => {
   const output=[{SyspolicyCheckErrorLevel:'Fatal',SyspolicyCheckShortError:'Internal Xprotect Error',
     SyspolicyCheckErrorFile:'/Users/testuser/private/Example.app'}];
-  const refused = internalAssessment('Example.app', file=>file.endsWith('spctl') ? {status:3} :
+  const refused = adHocAssessment('Example.app', file=>file.endsWith('spctl') ? {status:3} :
     {status:70,stdout:JSON.stringify({output})});
   assert.deepEqual(refused,{distributable:false,gatekeeperExit:3,syspolicyExit:70,
     findings:[{severity:'Fatal',title:'Internal Xprotect Error'}]});
-  const clean = internalAssessment('Example.app',()=>({status:0,stdout:'{"output":[]}'}));
+  const clean = adHocAssessment('Example.app',()=>({status:0,stdout:'{"output":[]}'}));
   assert.equal(clean.distributable,false);
-  assert.throws(()=>internalAssessment('Example.app',()=>({status:null})),/未完成/);
+  assert.throws(()=>adHocAssessment('Example.app',()=>({status:null})),/未完成/);
 });
 
 test('Personal release · an explicit valid Developer ID Application is required before any submission', () => {
@@ -183,12 +193,21 @@ test('Personal packaging · versioned downloads use verified bytes, separate cha
   const { prepareAssets } = await import('../scripts/prepare-assets.js');
   const dir = await temporaryDirectory();
   t.after(() => rm(dir, { recursive:true, force:true }));
-  const name = imageName(version,'arm64','local');
-  const file = join(dir,name);
+  const preview = join(dir,'preview-'+version+'-arm64');
+  await mkdir(preview);
+  const name = imageName(version,'arm64','preview');
+  const file = join(preview,name);
   const digest = createHash('sha256').update('fixture').digest('hex');
   await writeFile(file,'fixture');
   await assert.rejects(prepareAssets(dir,'preview.1','arm64'), {code:'ENOENT'});
   await writeFile(file+'.sha256',digest+'  '+name+'\n');
+  await assert.rejects(prepareAssets(dir,'preview.1','arm64'),{code:'ENOENT'});
+  const signature = {signature:'ad-hoc',hardened:false};
+  const report = {image:name,version,channel:'preview',arch:'arm64',nativeStartup:true,sha256:digest,
+    signatures:{app:signature,helper:signature},assessment:{gatekeeperExit:3}};
+  await writeFile(file+'.assessment.json',JSON.stringify({...report,channel:'internal'}));
+  await assert.rejects(prepareAssets(dir,'preview.1','arm64'), /验收记录/);
+  await writeFile(file+'.assessment.json',JSON.stringify(report));
   await assert.rejects(prepareAssets(dir,'stable','arm64'),{code:'ENOENT'});
   await assert.rejects(prepareAssets(dir,'../preview.1','arm64'), /预览编号/);
   await assert.rejects(prepareAssets(dir,'preview.1','x64'), /Apple/);
@@ -202,7 +221,8 @@ test('Personal packaging · versioned downloads use verified bytes, separate cha
   assert.equal(await readFile(staged,'utf8'),'fixture');
   const stable = join(dir,'release-'+version+'-arm64');
   await mkdir(stable);
-  await writeFile(join(stable,name),'fixture');
-  await writeFile(join(stable,name+'.sha256'),digest+'  '+name+'\n');
+  const official = imageName(version,'arm64','release');
+  await writeFile(join(stable,official),'fixture');
+  await writeFile(join(stable,official+'.sha256'),digest+'  '+official+'\n');
   assert.equal((await prepareAssets(dir,'stable','arm64')).tag,'v'+version);
 });

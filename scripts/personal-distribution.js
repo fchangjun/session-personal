@@ -34,25 +34,29 @@ export function releaseConfig(env, run = execute) {
 }
 
 export function buildChannel(args) {
-  const internal = args.includes('--internal');
-  const release = args.includes('--release');
-  if (release && (internal || args.includes('--test') || args.includes('--unit'))) {
-    throw new Error('正式发布不能与内测或测试参数混用。');
+  const selected = ['internal','preview','release'].filter(key => args.includes('--'+key));
+  if (selected.length > 1 || (selected[0] === 'release' && (args.includes('--test') || args.includes('--unit')))) {
+    throw new Error('发布渠道与测试参数不能混用。');
   }
-  return release ? 'release' : internal ? 'internal' : 'local';
+  return selected[0] ?? 'local';
+}
+
+export function plainAdHoc(channel) {
+  return channel === 'internal' || channel === 'preview';
 }
 
 export function imageName(version, arch, channel) {
-  return `Session-个人订阅-${version}-macOS-${arch}${channel === 'internal' ? '-内测' : ''}.dmg`;
+  const label = channel === 'internal' ? '-内测' : channel === 'preview' ? '-预览' : '';
+  return `Session-个人订阅-${version}-macOS-${arch}${label}.dmg`;
 }
 
 export function signatureArgs(config, file, entitlements, channel = config ? 'release' : 'local') {
-  if (!['release','local','internal'].includes(channel) || (channel === 'release') !== Boolean(config?.identity)) {
+  if (!['release','local','internal','preview'].includes(channel) || (channel === 'release') !== Boolean(config?.identity)) {
     throw new Error('构建渠道与签名身份不匹配。');
   }
-  // The internal profile is deliberately opt-in. It never changes system
-  // security settings or the hardened settings used for notarization.
-  if (channel === 'internal') return ['--force','--sign','-','--timestamp=none',file];
+  // Both plain ad-hoc profiles are explicit. Keep the default local and
+  // Developer ID builds hardened, and never change system security settings.
+  if (plainAdHoc(channel)) return ['--force','--sign','-','--timestamp=none',file];
   return ['--force', '--sign', config?.identity ?? '-', config ? '--timestamp' : '--timestamp=none',
     '--options', 'runtime', ...(entitlements ? ['--entitlements', entitlements] : []), file];
 }
@@ -65,7 +69,7 @@ export function checkSignatureDetails(details, channel) {
   if (channel === 'release') {
     if (signature || !/^Authority=Developer ID Application: /m.test(details)) throw new Error('缺少 Developer ID Application 签名。');
   } else if (!signature || !/\badhoc\b/.test(flags[2])) throw new Error('缺少预期的临时签名。');
-  if (hardened !== (channel !== 'internal')) throw new Error('强化运行时配置与当前构建渠道不符。');
+  if (hardened !== !plainAdHoc(channel)) throw new Error('强化运行时配置与当前构建渠道不符。');
   return { signature: signature ? 'ad-hoc' : 'Developer ID Application', hardened };
 }
 
@@ -93,6 +97,17 @@ export function verifyDiskImage(image) {
   checkDiskImage(JSON.parse(execFileSync('/usr/bin/plutil',['-convert','json','-o','-','-'],{input:plist,encoding:'utf8'})));
 }
 
+export function guideForChannel(text, channel) {
+  if (channel === 'release') return releaseGuide(text);
+  if (channel === 'internal') return internalGuide(text);
+  if (channel === 'local') return text;
+  if (channel !== 'preview' || !text.includes(' · Mac 试用版') || !text.includes('尚未通过 Apple 公证')) {
+    throw new Error('请先检查预览版安装说明中的签名提示。');
+  }
+  return text.replace(' · Mac 试用版', ' · Mac 公开预览版')
+    .replace('此版本仅有本机临时签名', '此版本使用普通临时签名，未开启强化运行时，没有 Developer ID 签名');
+}
+
 export function internalGuide(text) {
   if (!text.includes(' · Mac 试用版') || !text.includes('尚未通过 Apple 公证')) {
     throw new Error('内测版必须标明签名和公证状态。');
@@ -103,9 +118,9 @@ export function internalGuide(text) {
 }
 
 // A valid local signature only establishes file integrity. Record the actual
-// macOS assessment next to the internal artifact. Never turn an error into a
+// macOS assessment next to the ad-hoc artifact. Never turn an error into a
 // distribution approval or include user-specific filesystem paths in it.
-export function internalAssessment(app, inspect = spawnSync) {
+export function adHocAssessment(app, inspect = spawnSync) {
   const options = {encoding:'utf8',timeout:180000};
   const policy = inspect('/usr/bin/syspolicy_check',['distribution',app,'--json'],options);
   const gate = inspect('/usr/sbin/spctl',['--assess','--type','execute',app],options);

@@ -20,6 +20,8 @@
     "desktop:build": "node scripts/run-node.js scripts/build-personal.js",
     "desktop:dist": "node scripts/run-node.js scripts/build-personal.js --dmg",
     "desktop:verify": "node scripts/run-node.js scripts/verify-personal-release.js",
+    "desktop:preview": "node scripts/run-node.js scripts/build-personal.js --preview",
+    "desktop:verify:preview": "node scripts/run-node.js scripts/verify-personal-release.js --preview",
     "desktop:internal": "node scripts/run-node.js scripts/build-personal.js --internal",
     "desktop:verify:internal": "node scripts/run-node.js scripts/verify-personal-release.js --internal",
     "desktop:release": "node scripts/run-node.js scripts/build-personal.js --release",

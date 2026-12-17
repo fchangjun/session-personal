@@ -9,15 +9,15 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { buildNumber, bundle, root, version } from './desktop-config.js';
 import {
-  buildChannel, checkBuildPaths, checkPackageFiles, distributionGate, imageName, internalAssessment, internalGuide,
-  releaseGuide, verifyBundleSignatures, verifyDiskImage,
+  adHocAssessment, buildChannel, checkBuildPaths, checkPackageFiles, distributionGate, guideForChannel,
+  imageName, plainAdHoc, verifyBundleSignatures, verifyDiskImage,
 } from './personal-distribution.js';
 
 if (process.platform !== 'darwin') throw new Error('镜像验收需要 macOS。');
 const args = process.argv.slice(2);
 const channel = buildChannel(args);
 const release = channel === 'release';
-const internal = channel === 'internal';
+const plain = plainAdHoc(channel);
 const filename = imageName(version,process.arch,channel);
 const suppliedImage = args.find(arg=>!arg.startsWith('--'));
 const output = join(root,'outputs',channel === 'local' ? '' : `${channel}-${version}-${process.arch}`);
@@ -51,7 +51,7 @@ try {
   mounted = true;
   assert.equal(await readlink(join(mount,'Applications')),'/Applications');
   const guide = await readFile(join(root,'desktop/rust/使用前请读.txt'),'utf8');
-  const expectedGuide = release ? releaseGuide(guide) : internal ? internalGuide(guide) : guide;
+  const expectedGuide = guideForChannel(guide,channel);
   assert.equal(await readFile(join(mount,'使用前请读.txt'),'utf8'),expectedGuide);
   await mkdir(join(stage,'Applications'));
   run('/usr/bin/ditto',[join(mount,bundle),app]);
@@ -60,8 +60,8 @@ try {
   const signatures = verifyBundleSignatures(app,channel);
   await checkPackageFiles(contents);
   if (release || process.argv.includes('--require-signature')) distributionGate(app,image);
-  const assessment = internal ? internalAssessment(app) : null;
-  if (internal) console.log('内测版 macOS 分发检查结果',assessment);
+  const assessment = plain ? adHocAssessment(app) : null;
+  if (plain) console.log('临时签名版 macOS 分发检查结果',assessment);
   const info = JSON.parse(run('/usr/bin/plutil',['-convert','json','-o','-',join(contents,'Info.plist')]));
   assert.equal(info.CFBundleIdentifier,'local.session.personal');
   assert.equal(info.CFBundleShortVersionString,version);
@@ -144,11 +144,11 @@ try {
   run('/usr/bin/codesign',['--verify','--deep','--strict',app]);
   assert.equal(await digest(image),original,'安装镜像在验收期间发生了变化，请重新验证。');
   if (previous === undefined) await writeFile(image+'.sha256',checksum,{flag:'wx'});
-  if (internal) {
+  if (plain) {
     const report = {channel,version,arch:process.arch,image:filename,sha256:original,
       signatures,format:'UDZO',filesystem:'HFS+',nativeStartup:true,assessment};
     await writeFile(image+'.assessment.json',JSON.stringify(report,null,2)+'\n');
-    console.log('内测版签名和安装副本已核对。未获 Apple 公证，请单独查看分发检查记录。');
+    console.log('普通临时签名和安装副本已核对。未获 Apple 公证，请单独查看分发检查记录。');
   } else console.log(release ? '安装副本及正式分发检查通过，已核对 SHA-256。' :
     '安装副本验收通过，已核对 SHA-256。正式分发还需 Developer ID 和 Apple 公证。');
 } finally {

@@ -6,7 +6,7 @@ import { buildNumber, bundle, bundleEnvironment, cargoEnvironment, crate, root, 
 import { bundleRustNotices } from './rust-notices.js';
 import { homedir, tmpdir } from 'node:os';
 import {
-  buildChannel, checkBuildPaths, checkPackageFiles, imageName, internalGuide, notarize, releaseConfig, releaseGuide,
+  buildChannel, checkBuildPaths, checkPackageFiles, guideForChannel, imageName, notarize, plainAdHoc, releaseConfig,
   signatureArgs, verifyBundleSignatures, verifyDiskImage,
 } from './personal-distribution.js';
 
@@ -16,21 +16,21 @@ const test = process.argv.includes('--test');
 const unit = process.argv.includes('--unit');
 const channel = buildChannel(process.argv.slice(2));
 const release = channel === 'release';
-const internal = channel === 'internal';
+const versioned = channel !== 'local';
 const config = release ? releaseConfig(process.env) : null;
-const dist = release || internal || process.argv.includes('--dmg');
+const dist = process.argv.includes('--dmg');
 const run = (file,args,options) => execFileSync(file,args,{stdio:'inherit',...options});
 const env = bundleEnvironment(cargoEnvironment());
 const output = resolve('outputs');
 const arch = process.arch;
 const filename = imageName(version,arch,channel);
 const published = join(output,channel+'-'+version+'-'+arch);
-if ((release || internal) && !test && !unit) {
+if (versioned && !test && !unit) {
   if (existsSync(published)) throw new Error('本版本已有发布目录，请先核对版本号，原文件不会被覆盖。');
-  if (internal) {
+  if (plainAdHoc(channel)) {
     run('npm',['run','desktop:unit']);
     run('npm',['run','desktop:integration']);
-    run(process.execPath,['scripts/build-personal.js','--internal','--test']);
+    run(process.execPath,['scripts/build-personal.js','--'+channel,'--test']);
   } else run('npm',['run','desktop:check']);
 }
 const cargoArgs = [unit ? 'test' : 'build','--locked','--release',...(test ? ['--features','smoke'] : [])];
@@ -114,13 +114,13 @@ async function smoke() {
 }
 
 async function publish(outbox) {
-  if (release || internal) {
+  if (versioned) {
     // Expose a versioned folder only after the installed-copy tests complete.
     const destination = join(outbox,'verified');
     await mkdir(destination);
     const image = join(destination,filename);
     const sourceGuide = await readFile(join(crate,'使用前请读.txt'),'utf8');
-    const guide = internal ? internalGuide(sourceGuide) : releaseGuide(sourceGuide);
+    const guide = guideForChannel(sourceGuide,channel);
     if (release) {
       const archive = join(stage,'Session.zip');
       run('/usr/bin/ditto',['-c','-k','--keepParent',app,archive]);
@@ -137,7 +137,7 @@ async function publish(outbox) {
     run(process.execPath,['scripts/verify-personal-release.js','--'+channel,image]);
     await writeFile(join(destination,'使用前请读.txt'),guide);
     await rename(destination,published);
-    console.log(internal ? '内测镜像已在本机生成，未提交公证或对外发布。文件位于' :
+    console.log(plainAdHoc(channel) ? '临时签名镜像已在本机生成，未提交公证或对外发布。文件位于' :
       '正式版已通过本机分发检查，尚未对外上传。文件位于',published);
     return;
   }

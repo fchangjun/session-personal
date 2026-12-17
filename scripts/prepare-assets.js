@@ -15,10 +15,21 @@ export async function prepareAssets(output, channel, arch) {
   }
   if (arch !== 'arm64') throw new Error('目前仅提供 Apple 芯片安装包。');
   const tag = 'v' + version + (stable ? '' : '-' + channel);
-  const input = stable ? join(output, 'release-' + version + '-' + arch) : output;
-  const original = imageName(version, arch, stable ? 'release' : 'local');
+  const profile = stable ? 'release' : 'preview';
+  const input = join(output, profile + '-' + version + '-' + arch);
+  const original = imageName(version, arch, profile);
   const source = join(input, original);
   const before = await readFile(source + '.sha256', 'utf8');
+  if (!stable) {
+    const report = JSON.parse(await readFile(source+'.assessment.json','utf8'));
+    const plainSignature = signature => signature?.signature === 'ad-hoc' && signature.hardened === false;
+    if (report.channel !== profile || report.arch !== arch || report.version !== version ||
+        report.image !== original || !report.nativeStartup || !Number.isInteger(report.assessment?.gatekeeperExit) ||
+        !plainSignature(report.signatures?.app) || !plainSignature(report.signatures?.helper) ||
+        before !== report.sha256 + '  ' + original + '\n') {
+      throw new Error('预览版签名、验收记录或摘要不符。');
+    }
+  }
   const folder = join(output, tag);
   const name = 'Session-' + tag.slice(1) + '-macOS-' + arch + '.dmg';
   await mkdir(folder);

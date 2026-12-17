@@ -1,6 +1,6 @@
 # 在 Mac 上安装 Session
 
-**当前进度**　2.0.5 已公开源码，预览安装包尚未开放下载。可以先[从源码运行](development.md)，或关注 [GitHub Releases](https://github.com/fchangjun/session-personal/releases)。
+打开 [GitHub Releases](https://github.com/fchangjun/session-personal/releases)，下载对应版本的 **DMG 安装包**，即可省去编译步骤。也可以[从源码运行](development.md)。
 
 ## 这台 Mac 能用吗？
 
@@ -15,7 +15,11 @@
 3. 退出旧版，打开 DMG，把「Session 个人订阅」拖到「应用程序」，推出镜像。从「应用程序」启动。
 
 > [!WARNING]
-> 本机临时签名的预览构建没有 Developer ID 签名，也未经过 Apple 公证。macOS 可能阻止启动。请先查看 [Apple 关于安全打开 App 的说明](https://support.apple.com/zh-cn/102445)。来源无法确认、摘要不一致或系统提示应用有害时，请停止安装。无需修改全局安全设置。
+> 2.0.5 公开预览版的应用和内置服务使用普通临时签名，未开启强化运行时，没有 Developer ID 签名，也未经过 Apple 公证。macOS 在本机的分发检查中未放行，下载后可能阻止首次启动。请先查看 [Apple 关于安全打开 App 的说明](https://support.apple.com/zh-cn/102445)。来源无法确认、摘要不一致或系统提示应用有害时，请停止安装。无需修改全局安全设置。
+
+## 一眼看懂版本名
+
+`v2.0.5-preview.1` 是 2.0.5 的第一个公开预览包。应用设置中显示的版本为 2.0.5。预览序号、文件校验值和变更说明见对应的 GitHub 发布页。
 
 ## 更新与卸载
 
