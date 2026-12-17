@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Session · 个人订阅</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
+    <symbol id="i-open" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M2 6v5h5m5-4v6l3 2"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><path d="M9.4 3 10 1.8h4L14.8 4l2.4 1.4 2.2-.3 2 3.6-1.5 1.8v3l1.5 1.8-2 3.6-2.3-.4-2.4 1.4-.7 2.3h-4L9.2 20l-2.4-1.4-2.2.3-2-3.6 1.5-1.8v-3L2.6 8.7l2-3.6 2.3.4L9.2 4Z"/><circle cx="12" cy="12" r="3.4"/></symbol>
+    <symbol id="i-paste" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1.5"/><path d="M8 4H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="4" y="6" width="13" height="16" rx="2"/><path d="M9 6V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-2"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.8-7 10-7 10 7 10 7-3.8 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-hidden" viewBox="0 0 24 24"><path d="m3 3 18 18M9 5.5a10 10 0 0 1 3-.5c6.2 0 10 7 10 7a19 19 0 0 1-3 3.8M6 7C3.6 9 2 12 2 12s3.8 7 10 7c1.8 0 3.2-.4 4.6-1M10 10a3 3 0 0 0 4 4"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M3 5 12 2l9 3v6q0 7-9 11-9-4-9-11Z"/><path d="m8 12 2.6 2.6L16 9"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="2"/><path d="M7 10V7a5 5 0 1 1 10 0v3m-5 5v2"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M2 5h3m5 0h12M2 12h11m5 0h4M2 19h4m5 0h11"/><circle cx="7.5" cy="5" r="2.3"/><circle cx="15.5" cy="12" r="2.3"/><circle cx="8.5" cy="19" r="2.3"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
+    <symbol id="i-card" viewBox="0 0 24 24"><rect x="1.5" y="4" width="21" height="16" rx="3"/><path d="M2 10h20M6 15h3"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/></symbol>
+    <symbol id="i-mac" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="13" rx="2"/><path d="M1.5 20h21M9 17h6"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.3" ry="9.5"/><path d="M2.5 12h19"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.6 4.6L19 7"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 1 1 5.4 1.8c-1 1.4-2.4 1.3-2.4 3.2m0 3h.01"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 11v6m0-10h.01"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  </svg>
+  <header id="bar">
+    <div class="brand"><svg width="27" height="27" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0956ff"/><path d="M22.5 7C16 5 6 11 11 14l10 4c5 3-5 9-11 7" stroke="white" stroke-width="4.5" stroke-linecap="round" fill="none"/></svg>Session</div>
+    <span class="divider"></span><span class="product">ChatGPT 订阅助手</span>
+    <span id="preview" class="badge blue" hidden>开发预览</span>
+    <div class="right"><button id="history" data-icon="clock">记录</button><span class="divider"></span><button id="settings" data-icon="gear" aria-label="设置" title="设置"></button></div>
+  </header>
+  <main>
+    <nav aria-label="订阅步骤" id="steps">
+      <button data-step="1" aria-current="step"><i>1</i>配置网络</button><b></b>
+      <button data-step="2" disabled><i>2</i>验证账号</button><b></b>
+      <button data-step="3" disabled><i>3</i>选择套餐</button><b></b>
+      <button data-step="4" disabled><i>4</i>付款资料</button>
+    </nav>
+    <div id="content">
+      <section id="network" aria-labelledby="netTitle">
+        <div class="heading"><h1 id="netTitle" tabindex="-1">选择网络</h1><span class="badge amber" id="networkStatus" hidden>待配置</span></div>
+        <div id="missing" class="notice" hidden><span>未找到 Google Chrome，请安装到“应用程序”后继续。</span><button id="chromeCheck">重新检测</button></div>
+        <div id="networkModes" role="radiogroup" aria-labelledby="netTitle">
+          <label><span data-icon="mac"></span><span>本地网络<small>跟随 Mac 系统设置</small></span><input id="localMode" type="radio" name="networkMode" value="local" checked aria-label="本地网络"></label>
+          <label><span data-icon="pin"></span><span>菲律宾节点<small>验证菲律宾出口</small></span><input id="phMode" type="radio" name="networkMode" value="ph" aria-label="菲律宾节点"></label>
+          <label><span data-icon="globe"></span><span>其他地区节点<small>不限出口地区</small></span><input id="otherMode" type="radio" name="networkMode" value="other" aria-label="其他地区节点"></label>
+        </div>
+        <div id="localInfo">
+          <svg viewBox="0 0 176 92" aria-hidden="true" fill="none">
+            <ellipse cx="88" cy="82" rx="73" ry="4" fill="#e9f0fd"/>
+            <path d="M18 45c0-25 31-37 56-37 37 0 48 22 67 22 29 0 33 45-5 48H45C24 78 18 60 18 45Z" fill="#f0f5ff"/>
+            <g stroke-linecap="round" stroke-linejoin="round">
+              <rect x="40" y="13" width="91" height="61" rx="6" fill="#fff" stroke="#739df4" stroke-width="2.2"/>
+              <rect x="46" y="19" width="79" height="49" rx="2" fill="#edf4ff"/>
+              <path d="M31 73h109l-2 4a6 6 0 0 1-5 3H38a6 6 0 0 1-5-3Z" stroke="#739df4" stroke-width="2" fill="#cfdefe"/>
+              <path d="M77 74h17" stroke="#739df4" stroke-width="3"/>
+              <path d="M68 39a26 26 0 0 1 35 0M74 45a17 17 0 0 1 23 0M80 51a8.5 8.5 0 0 1 11 0" stroke="#1761f9" stroke-width="3.4"/>
+              <circle cx="85.5" cy="57.5" r="2.4" fill="#1761f9"/>
+              <circle cx="133" cy="61" r="18" fill="#2469ff" stroke="white" stroke-width="3"/>
+              <path d="M126 61l5 5 9-10" stroke="#fff" stroke-width="3"/>
+            </g>
+          </svg>
+          <h2>无需填写节点信息</h2>
+          <p>使用当前网络，验证账号时会打开独立的 Chrome 窗口。</p>
+        </div>
+        <div id="nodeFields" hidden>
+        <div class="pasteBox" id="nodeBox"><span data-icon="paste"></span>
+          <input id="nodeRaw" type="password" autocomplete="off" maxlength="8192" placeholder="粘贴节点信息，自动识别下方四项" aria-label="粘贴节点信息">
+          <button id="nodePaste">粘贴并识别</button>
+        </div>
+        <div class="legend">节点信息
+          <button id="getNode" type="button" data-icon="open" title="用默认浏览器打开 NovProxy 官网">访问 NovProxy 官网<span>第三方服务</span></button>
+        </div>
+        <div class="grid fields">
+          <label>IP 地址<input id="host" placeholder="请输入 IP 地址或域名" maxlength="253" autocomplete="off" spellcheck="false"></label>
+          <label>端口<input id="port" placeholder="请输入端口" inputmode="numeric" maxlength="5" autocomplete="off"></label>
+          <label>用户名<input id="username" placeholder="请输入节点用户名" maxlength="2048" autocomplete="off" spellcheck="false"></label>
+          <div><label for="password">密码</label><div class="inner"><input id="password" type="password" placeholder="请输入节点密码" autocomplete="off" maxlength="4096"><button id="eye" data-icon="hidden" aria-label="显示密码"></button></div></div>
+        </div>
+        <div class="row options">
+          <label class="check"><input type="checkbox" id="rememberNode">记住此节点</label>
+          <button id="advanced" data-icon="sliders" aria-expanded="false" aria-controls="advancedFields">高级设置<span data-icon="down"></span></button>
+        </div>
+        <div class="grid fields inset" hidden id="advancedFields">
+          <label>连接协议<select id="protocol"><option value="auto">自动识别</option><option value="socks5">SOCKS5</option><option value="http">HTTP</option><option value="https">HTTPS</option></select></label>
+          <label>连接方式<select id="relay"><option value="auto">自动选择</option><option value="direct">直接连接节点</option><option value="system">通过系统代理中继</option></select></label>
+          <label>DNS 解析<select id="dns"><option value="auto">自动选择</option><option value="proxy">仅节点解析</option><option value="local">仅本机解析</option></select></label>
+          <label>Chrome 窗口宽度<input type="number" id="width" value="1280" min="640" max="3840"></label>
+          <label>Chrome 窗口高度<input type="number" id="height" value="800" min="480" max="2160"></label>
+          <button id="networkAuto">恢复自动配置</button>
+          <p>自动模式优先直连节点并由节点解析域名，必要时尝试本机解析或系统中继。网页请求始终经过所填节点。</p>
+        </div>
+        </div>
+      </section>
+      <section id="identity" hidden aria-labelledby="accountTitle">
+        <div class="heading"><h1 id="accountTitle" tabindex="-1">验证账号</h1><div class="right"><span class="good" id="connected"></span><span class="divider"></span><button id="changeNode">更换网络</button></div></div>
+        <div id="tokenEditor">
+          <div class="row tokenTitle">
+            <div class="flex"><h2><label for="token">登录凭证</label></h2><button id="help" data-icon="help">填写说明</button></div>
+            <button id="getToken" data-icon="open" title="用默认浏览器打开本人账号的会话页面">获取 Token</button>
+          </div>
+          <div class="tokenBox">
+            <textarea id="token" rows="8" wrap="soft" dir="ltr" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+              placeholder="粘贴 sessionToken 或包含它的完整会话 JSON" aria-describedby="tokenFormat tokenNote"></textarea>
+            <div class="row tokenTools">
+              <span id="tokenFormat" role="status" aria-live="polite" aria-atomic="true"></span>
+              <div class="right"><button id="tokenClear" disabled>清空</button><span class="divider"></span><button id="tokenPaste" data-icon="paste">粘贴</button></div>
+            </div>
+          </div>
+          <p class="note" id="tokenNote" data-icon="eye">凭证明文显示，提交后自动清空。请只使用自己的账号，勿截图分享。</p>
+        </div>
+        <div class="identityCard" id="accountWait" hidden>
+          <span class="waitIcon" data-icon="clock"></span>
+          <div class="accountData" role="status">
+            <h2 id="waitTitle"></h2>
+            <p>请在本次 Chrome 窗口中确认官网已完成登录和验证，再点击「重新检查登录」。</p>
+          </div>
+          <button class="push" id="viewAccountWindow" data-icon="open">查看 Chrome</button>
+        </div>
+        <div class="identityCard" id="verified" hidden>
+          <span id="avatar"></span><div class="accountData"><div class="flex"><strong id="accountEmail"></strong><span class="badge green" data-icon="check">已验证</span></div><span id="currentPlan"></span></div>
+          <button class="push" id="changeAccount">切换账号</button>
+        </div>
+      </section>
+      <section id="pricing" hidden aria-labelledby="pricingTitle">
+        <div class="heading"><h1 id="pricingTitle" tabindex="-1">选择个人套餐</h1><span class="right email" data-icon="check"></span></div>
+        <p class="subtitle">网页订阅 · 每月参考价</p>
+        <div id="plans" role="group" aria-label="个人套餐"></div>
+        <p id="quote" class="note" data-icon="info">历史报价 · 2026-10-13　人民币为估算，实际金额以官网为准。</p>
+      </section>
+      <section id="payment" hidden aria-labelledby="paymentTitle">
+        <div class="heading"><h1 id="paymentTitle" tabindex="-1">付款资料</h1><span class="right email" data-icon="check"></span><span class="badge blue" id="planLabel"></span></div>
+        <div class="columns">
+          <div>
+            <div class="row"><h2 data-icon="card">信用卡</h2><button id="chooseCard">选择已存卡</button></div>
+            <div id="newCard">
+              <div class="pasteBox cardPaste"><span data-icon="paste"></span><input type="password" id="rawCard" maxlength="600" placeholder="粘贴卡片信息" autocomplete="off" aria-label="粘贴卡片信息"><button id="parseCard">识别填入</button></div>
+              <label class="numberBox">卡号<input id="cardNumber" maxlength="23" autocomplete="off" placeholder="0000 0000 0000 0000" inputmode="numeric" spellcheck="false"><span aria-hidden="true" id="cardMask"></span></label>
+            </div>
+            <div id="savedCard" hidden><div class="row"><strong id="cardName"></strong><span id="lastUsed" class="badge blue">上次使用</span><i class="tick" data-icon="check"></i></div><div id="cardInfo"></div><div id="cardUsage" hidden></div></div>
+            <div class="grid cardRow">
+              <label id="expiryField">有效期<input id="expiry" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="MM/YY"></label>
+              <label><span id="cvcLabel">安全码</span><input id="cvc" type="password" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="CVC"></label>
+            </div>
+            <label id="nameField">持卡人姓名<input id="name" autocomplete="off" spellcheck="false" maxlength="120" placeholder="与卡片上的姓名一致"></label>
+            <div class="saveOptions"><label class="check"><input type="checkbox" id="rememberCard"><span id="saveText">为此账号保存卡和账单地址</span></label><span class="muted">不保存安全码</span></div>
+            <button id="manual">在官网手动填写</button>
+          </div>
+          <div>
+            <div class="row"><h2 data-icon="pin">账单地址</h2><button data-icon="copy" id="copyAll">复制全部</button></div>
+            <select id="addressPreset" aria-label="选择账单地址"><option value="">填写发卡行登记地址</option></select>
+            <div id="billingFields">
+              <div class="countryField">
+                <div class="locationHeader"><label for="country">国家或地区</label><button id="toggleRegion" hidden>手动填写地区</button></div>
+                <div class="inner"><select id="country" aria-label="国家或地区"></select><button data-copy="country" aria-label="复制国家或地区" data-icon="copy"></button></div>
+              </div>
+              <div id="usFields" hidden>
+                <label>州<div class="inner"><select id="usRegion" aria-label="州"></select><button data-copy="region" aria-label="复制州" data-icon="copy"></button></div></label>
+                <div class="grid">
+                  <label>城市<div class="inner"><select id="usCity" aria-label="城市"></select><button data-copy="city" aria-label="复制城市" data-icon="copy"></button></div></label>
+                  <label>邮编<div class="inner"><select id="usPostalCode" aria-label="邮编"></select><button data-copy="postalCode" aria-label="复制邮编" data-icon="copy"></button></div></label>
+                </div>
+              </div>
+              <label>街道地址<div class="inner"><input id="line1" maxlength="200" autocomplete="off" placeholder="街道、门牌号"><button data-copy="line1" aria-label="复制街道地址" data-icon="copy"></button></div></label>
+              <div class="grid" id="manualLocation">
+                <label>城市<div class="inner"><input id="city" maxlength="120" autocomplete="off"><button data-copy="city" aria-label="复制城市" data-icon="copy"></button></div></label>
+                <label>州 / 省<div class="inner"><input id="region" maxlength="120" autocomplete="off"><button data-copy="region" aria-label="复制州或省" data-icon="copy"></button></div></label>
+              </div>
+              <div class="grid">
+                <label id="manualPostalCode">邮编<div class="inner"><input id="postalCode" autocomplete="off" maxlength="20"><button data-copy="postalCode" aria-label="复制邮编" data-icon="copy"></button></div></label>
+                <label>地址补充 <span class="muted">选填</span><div class="inner"><input id="line2" autocomplete="off" maxlength="200"><button data-copy="line2" aria-label="复制地址补充" data-icon="copy"></button></div></label>
+              </div>
+            </div>
+            <div id="addressSummary" hidden></div><button id="editAddress" hidden>编辑地址</button>
+          </div>
+        </div>
+      </section>
+    </div>
+    <footer>
+      <div id="message" role="status" aria-live="polite"><span id="messageIcon" data-icon="shield"></span><span id="messageText">正在读取网络选项…</span><button hidden id="inlineAction"></button></div>
+      <div class="actions"><button id="back" hidden>上一步</button><button class="primary" id="next" disabled><span id="nextText">继续验证账号</span><span id="nextIcon" data-icon="arrow"></span></button></div>
+    </footer>
+  </main>
+  <dialog id="sheet" aria-labelledby="sheetTitle"><div class="row"><h2 id="sheetTitle"></h2><button data-icon="x" id="dismiss" aria-label="关闭"></button></div><div id="sheetContent"></div></dialog>
+  <div role="status" id="toast" hidden></div>
+</body>
+</html>

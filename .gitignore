@@ -1,0 +1,58 @@
+# Toolchains, dependencies and build products
+.local/
+node_modules/
+target/
+outputs/
+dist/
+*.app/
+*.dmg
+*.pkg
+*.zip
+*.tar.gz
+*.sha256
+*.assessment.json
+coverage/
+playwright-report/
+test-results/
+*.log
+*.tmp
+*.swp
+__pycache__/
+.DS_Store
+.idea/
+.vscode/
+
+# Credentials, signing material and local profiles
+.env
+.env.*
+.npmrc
+*.key
+*.pem
+*.p12
+*.pfx
+*.cer
+*.mobileprovision
+*.db
+*.sqlite*
+*.har
+*.trace
+*.cookie*
+*.session
+sessions/
+profiles/
+user-data/
+Default/
+Cookies
+Login Data
+Local State
+storageState*.json
+config.json
+environment.json
+cards*.json
+Session-关联记录*.json
+novproxy*.json
+# Only these JSON files belong to the source tree.
+*.json
+!/package.json
+!/package-lock.json
+!/public/us-billing-regions.json

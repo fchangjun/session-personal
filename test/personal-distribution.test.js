@@ -1,0 +1,143 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { temporaryDirectory } from './helpers.js';
+import {
+  buildChannel, checkDiskImage, checkPackageFiles, checkSignatureDetails, distributionGate, imageName,
+  internalAssessment, internalGuide, notarize, releaseConfig, releaseGuide, signatureArgs,
+} from '../scripts/personal-distribution.js';
+
+const identity = 'A1'.repeat(20);
+const profile = 'QA-profile';
+const settings = { SESSION_DEVELOPER_ID: identity, SESSION_NOTARY_PROFILE: profile };
+
+test('Personal internal · only the explicit internal channel uses bare ad-hoc signatures', () => {
+  assert.equal(buildChannel([]),'local');
+  assert.equal(buildChannel(['--test','--internal']),'internal');
+  assert.equal(buildChannel(['--release']),'release');
+  for (const mode of ['--internal','--test','--unit']) {
+    assert.throws(()=>buildChannel(['--release',mode]),/混用/);
+  }
+  for (const file of ['helper','app']) {
+    assert.deepEqual(signatureArgs(null,file,'helper.plist','internal'),
+      ['--force','--sign','-','--timestamp=none',file]);
+    assert.throws(()=>signatureArgs({identity},file,null,'internal'),/不匹配/);
+    assert.throws(()=>signatureArgs(null,file,null,'release'),/不匹配/);
+    assert.ok(signatureArgs({identity},file,null,'release').includes('runtime'));
+    assert.ok(signatureArgs(null,file,null,'local').includes('runtime'));
+  }
+  assert.notEqual(imageName('1.0.0','arm64','internal'),imageName('1.0.0','arm64','release'));
+});
+
+test('Personal internal · reject incorrectly signed or hardened internal binaries and mismatched release binaries', () => {
+  const internal = 'CodeDirectory v=20400 flags=0x2(adhoc) hashes=3+7\nSignature=adhoc\n';
+  const local = internal.replace('0x2(adhoc)','0x10002(adhoc,runtime)');
+  const release = 'CodeDirectory v=20500 flags=0x10000(runtime)\nAuthority=Developer ID Application: QA\n';
+  assert.deepEqual(checkSignatureDetails(internal,'internal'),{signature:'ad-hoc',hardened:false});
+  assert.equal(checkSignatureDetails(local,'local').hardened,true);
+  assert.equal(checkSignatureDetails(release,'release').hardened,true);
+  for (const invalid of [local,release,'',internal.replace('0x2','0x10002'),internal.replace('adhoc','adhoc,runtime')]) {
+    assert.throws(()=>checkSignatureDetails(invalid,'internal'));
+  }
+  for (const invalid of [internal,local,release.replace('0x10000(runtime)','0x0(none)')]) {
+    assert.throws(()=>checkSignatureDetails(invalid,'release'));
+  }
+});
+
+test('Personal internal · require a compressed HFS+ image and an explicit internal guide', async () => {
+  const info = {Format:'UDZO',partitions:{partitions:[{'partition-hint':'Apple_HFS'}]}};
+  checkDiskImage(info);
+  assert.throws(()=>checkDiskImage({...info,Format:'UDRW'}),/HFS/);
+  assert.throws(()=>checkDiskImage({Format:'UDZO'}),/HFS/);
+  const source = await readFile(new URL('../desktop/rust/使用前请读.txt', import.meta.url),'utf8');
+  assert.match(internalGuide(source), /内测版[\s\S]*尚未通过 Apple 公证/);
+  assert.doesNotMatch(internalGuide(source), /xattr|spctl|quarantine|仍要打开|关闭系统/);
+  assert.throws(()=>internalGuide(releaseGuide(source)),/内测版/);
+});
+
+test('Personal internal · system assessment errors remain visible and can never certify an internal build', () => {
+  const output=[{SyspolicyCheckErrorLevel:'Fatal',SyspolicyCheckShortError:'Internal Xprotect Error',
+    SyspolicyCheckErrorFile:'/Users/testuser/private/Example.app'}];
+  const refused = internalAssessment('Example.app', file=>file.endsWith('spctl') ? {status:3} :
+    {status:70,stdout:JSON.stringify({output})});
+  assert.deepEqual(refused,{distributable:false,gatekeeperExit:3,syspolicyExit:70,
+    findings:[{severity:'Fatal',title:'Internal Xprotect Error'}]});
+  const clean = internalAssessment('Example.app',()=>({status:0,stdout:'{"output":[]}'}));
+  assert.equal(clean.distributable,false);
+  assert.throws(()=>internalAssessment('Example.app',()=>({status:null})),/未完成/);
+});
+
+test('Personal release · an explicit valid Developer ID Application is required before any submission', () => {
+  const never = () => assert.fail('must not contact signing services');
+  assert.throws(() => releaseConfig({}, never), /证书指纹/);
+  assert.throws(() => releaseConfig({ ...settings, SESSION_NOTARY_PROFILE: '--invalid' }, never), /公证配置/);
+  for (const kind of ['Developer ID Installer', 'Apple Development', 'Apple Distribution']) {
+    assert.throws(() => releaseConfig(settings, () => '  1) '+identity+' "'+kind+': QA"'), /未找到/);
+  }
+  assert.throws(() => releaseConfig(settings, () => '  1) '+'F'.repeat(40)+' "Developer ID Application: QA"'), /未找到/);
+  const config = releaseConfig(settings, () => '  1) '+identity+' "Developer ID Application: QA"');
+  assert.deepEqual(config, { identity, profile });
+  assert.deepEqual(signatureArgs(null, 'app'), ['--force','--sign','-','--timestamp=none','--options','runtime','app']);
+  assert.deepEqual(signatureArgs(config, 'node', 'helper.plist'),
+    ['--force','--sign',identity,'--timestamp','--options','runtime','--entitlements','helper.plist','node']);
+});
+
+test('Personal release · missing or rejected notarization never staples or accepts a partial result', () => {
+  assert.throws(() => notarize(null, 'archive', 'app', () => assert.fail('unexpected upload')), /未指定/);
+  for (const status of ['Invalid', 'Rejected', 'In Progress', undefined]) {
+    let calls = 0;
+    assert.throws(() => notarize({ identity, profile }, 'archive', 'app', () => {
+      calls++;
+      return JSON.stringify({ status, id: 'mock-request' });
+    }), /未接受/);
+    assert.equal(calls, 1);
+  }
+  const seen = [];
+  notarize({ identity, profile }, 'archive', 'app', (_, args) => {
+    seen.push(args);
+    return JSON.stringify({ status: 'Accepted' });
+  });
+  assert.deepEqual(seen[0].slice(0, 5), ['notarytool','submit','archive','--keychain-profile',profile]);
+  assert.deepEqual(seen.slice(1), [['stapler','staple','app'], ['stapler','validate','app']]);
+});
+
+test('Personal release · the disk image and ejected application must pass every distribution check', () => {
+  const calls = [];
+  distributionGate('Installed.app', 'Trial.dmg', (file, args) => calls.push([file,args]));
+  for (const file of ['Installed.app','Trial.dmg']) {
+    assert.ok(calls.some(([cmd,args]) => cmd.endsWith('/spctl') && args.at(-1) === file));
+    assert.ok(calls.some(([,args]) => args[0] === 'stapler' && args.at(-1) === file));
+  }
+  assert.ok(calls.some(([,args]) => args.at(-1) === 'Installed.app/Contents/Helpers/node'));
+  for (let reject = 0; reject < calls.length; reject++) {
+    let index = 0;
+    assert.throws(() => distributionGate('app','image', () => {
+      if (index++ === reject) throw new Error('gate rejected');
+    }), /gate rejected/);
+    assert.equal(index, reject + 1);
+  }
+});
+
+test('Personal release · unexpected private files and external symlinks block packaging', async t => {
+  const dir = await temporaryDirectory();
+  t.after(() => rm(dir, { recursive:true, force:true }));
+  const bundle = join(dir, 'Contents');
+  await mkdir(join(bundle, 'Resources'), { recursive:true });
+  await writeFile(join(bundle, 'Resources', 'entry.js'), 'sample');
+  await symlink('Resources/entry.js', join(bundle, 'alias'));
+  await checkPackageFiles(bundle);
+  await mkdir(join(dir,'other'));
+  await symlink(join(dir, 'other'), join(bundle, 'external'));
+  await assert.rejects(checkPackageFiles(bundle), /链接/);
+  const nested = join(bundle, 'Resources');
+  await writeFile(join(nested, '.env.local'), 'mock');
+  await assert.rejects(checkPackageFiles(nested), /个人数据/);
+});
+
+test('Personal release · a local trial never claims to be notarized', async () => {
+  const source = await readFile(new URL('../desktop/rust/使用前请读.txt', import.meta.url), 'utf8');
+  assert.match(source, /尚未通过 Apple 公证/);
+  assert.doesNotMatch(releaseGuide(source), /试用版|临时签名/);
+  assert.throws(() => releaseGuide('unrecognized guide'), /安装说明/);
+});
