@@ -19,11 +19,18 @@ document.addEventListener('DOMContentLoaded',async () => {
     }
     throw Error('timeout');
   };
+  const checkWidth = () => {
+    for (const item of [$('content'),$('networkModes'),$('payment'),$('sheetContent'),$('sheet')]) {
+      if (item.clientWidth && item.scrollWidth > item.clientWidth + 1) throw Error('overflow in ' + item.id);
+    }
+    if ($('next').getBoundingClientRect().bottom > innerHeight) throw Error('footer');
+  };
   const finish = ok => window.ipc.postMessage(JSON.stringify({id:0,op:'smoke',data:{ok,stage}}));
   try {
     await ready('boot',() => window.sessionReceive && $('country').options.length > 1);
     await new Promise(resolve => setTimeout(resolve,200));
     await ready('local network',() => !$('next').disabled && $('localMode').checked && $('nodeFields').hidden);
+    checkWidth();
     await window.sessionMenu('settings');
     const label = $('preview').hidden ? ' ' + expectedSessionVersion : ' · 开发预览';
     await ready('version in settings',() => $('sheet').open &&
@@ -32,11 +39,12 @@ document.addEventListener('DOMContentLoaded',async () => {
     await window.sessionMenu('releases');
     await ready('release page',() => !$('toast').hidden && $('toast').textContent.includes('GitHub'));
     $('next').click();
-    await ready('local identity',() => !$('identity').hidden && $('connected').textContent === '本地网络');
+    await ready('local identity',() => !$('identity').hidden && $('connected').textContent === '本机环境');
     if (!$('next').disabled || $('getToken').disabled) throw Error();
     $('changeNode').click();
-    await ready('change network',() => !$('network').hidden && !$('phMode').disabled);
-    $('phMode').click();
+    await ready('change network',() => !$('network').hidden && !$('proxyMode').disabled);
+    if (document.querySelectorAll('#networkModes input').length !== 2) throw Error();
+    $('proxyMode').click();
     if ($('nodeFields').hidden || !$('next').disabled || $('networkStatus').textContent !== '待配置') throw Error();
     if (['protocol','relay','dns'].some(key => $(key).value !== 'auto') || !$('advancedFields').hidden) throw Error();
     if ($('getNode').disabled || !$('getNode').textContent.includes('NovProxy 官网')) throw Error();
@@ -47,6 +55,7 @@ document.addEventListener('DOMContentLoaded',async () => {
     $('nodePaste').click();
     await ready('parse',() => !$('next').disabled && $('host').value === '192.0.2.1');
     if ($('network').hidden || $('protocol').value !== 'auto' || $('networkStatus').textContent !== '待测试') throw Error();
+    checkWidth();
     $('rememberNode').click();
     $('next').click();
     await ready('network',() => !$('identity').hidden);
@@ -86,6 +95,25 @@ document.addEventListener('DOMContentLoaded',async () => {
         $('addressPreset').options.length !== 2) throw Error();
     input('cardNumber','4242 4242 4242 4242'); input('expiry','12/35');
     input('name','Test Holder'); input('cvc','321');
+    stage = 'reference addresses';
+    $('references').click();
+    for (const region of ['DE','MT','NH','OR']) {
+      select('referenceState',region);
+      checkWidth();
+      if ($('referenceCity').options.length < 40 || $('sheetContent').querySelectorAll('.picker').length < 2) throw Error();
+    }
+    select('referenceCity','Portland');
+    $('sheetContent').querySelector('.picker').click();
+    if ($('region').value !== 'OR' || $('name').value !== 'Test Holder' || $('postalCode').value !== '97204' ||
+        $('line1').value !== '1221 Southwest 4th Avenue' || !$('next').disabled || !$('usFields').hidden || $('rememberCard').checked) throw Error();
+    checkWidth();
+    input('line1','10 Example Way');
+    if ($('next').disabled || $('city').value !== 'Portland') throw Error();
+    $('references').click();
+    select('referenceState','NH'); select('referenceCity','Nashua');
+    $('sheetContent').querySelector('.picker').click();
+    if ($('postalCode').value !== '03060' || $('region').value !== 'NH' || $('city').value !== 'Nashua') throw Error();
+    stage = 'US city selection';
     select('addressPreset','us');
     if ($('country').value !== 'US' || $('usFields').hidden || $('city').value || $('line1').value) throw Error();
     select('usRegion','OR');

@@ -11,8 +11,8 @@ pub fn issue(code: &str, message: &str) -> Value {
 }
 fn locked() -> Value {
     issue(
-        "VAULT_LOCKED",
-        "无法访问本机钥匙串。可以临时使用，已保存的资料不会被覆盖。",
+        "STORAGE_UNAVAILABLE",
+        "无法读写本地 JSON。可临时使用，请检查文件格式和权限。",
     )
 }
 fn invalid() -> Value {
@@ -200,12 +200,9 @@ impl<W: Worker, S: Storage> Flow<W, S> {
             return Err(invalid());
         }
         self.tested = false;
-        let mode = match data.get("mode") {
-            None => "ph",
-            Some(value) if value == "ph" => "ph",
-            Some(value) if value == "other" => "other",
-            _ => return Err(invalid()),
-        };
+        if data.get("mode").is_some_and(|v| v != "proxy") {
+            return Err(invalid());
+        }
         let mut node: Node =
             serde_json::from_value(data["config"].clone()).map_err(|_| invalid())?;
         if node.password.is_empty() && data["useSaved"] == true {
@@ -219,7 +216,7 @@ impl<W: Worker, S: Storage> Flow<W, S> {
         }
         let result = self
             .worker
-            .ask("test", json!({"mode":mode,"config":node}))?;
+            .ask("test", json!({"mode":"proxy","config":node}))?;
         self.testing = Some((node, data["remember"] == true));
         Ok(result)
     }
@@ -317,7 +314,7 @@ impl<W: Worker, S: Storage> Flow<W, S> {
             }
             "login" => {
                 if !self.tested || self.email.is_some() {
-                    return Err(issue("NOT_TESTED", "请先选择本地网络或测试节点。"));
+                    return Err(issue("NOT_TESTED", "请先选择本机环境或测试节点。"));
                 }
                 let result = self.worker.ask(op, json!({"token":data["token"]}))?;
                 self.expected_email = data["expectedEmail"]
@@ -483,13 +480,14 @@ mod tests {
     #[test]
     fn only_explicit_node_modes_accept_node_settings() {
         let mut f = Flow::new(Fake::default(), Memory);
-        for mode in ["local", "", "test"] {
+        for mode in ["local", "", "test", "ph", "other"] {
             assert!(f
                 .execute("test", json!({"mode":mode,"config":node()}))
                 .is_err());
         }
         assert!(f.worker.commands.is_empty());
-        for mode in ["ph", "other"] {
+        {
+            let mode = "proxy";
             f.execute("test", json!({"mode":mode,"config":node()}))
                 .unwrap();
             assert_eq!(f.worker.commands.last().unwrap().1["mode"], mode);
@@ -832,7 +830,7 @@ mod tests {
         }
     }
     #[test]
-    fn locked_keychain_allows_temporary_use_only() {
+    fn unavailable_storage_allows_temporary_use_only() {
         let mut f = Flow::new(Fake::default(), Unavailable);
         assert_eq!(f.execute("boot", json!({})).unwrap()["storage"], false);
         f.execute("test", json!({"config":node(),"remember":true}))

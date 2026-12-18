@@ -1,7 +1,19 @@
+#[cfg(not(feature = "smoke"))]
+mod browser;
+#[cfg_attr(feature = "smoke", allow(dead_code))]
+mod cards;
+#[cfg(not(feature = "smoke"))]
+mod checkout;
 mod export;
 mod flow;
 mod history;
+#[cfg_attr(feature = "smoke", allow(dead_code, unused_imports))]
+mod proxy;
 mod vault;
+#[cfg(not(feature = "smoke"))]
+mod worker;
+#[cfg(feature = "smoke")]
+#[path = "fixture.rs"]
 mod worker;
 
 use flow::{issue, Flow, Reply};
@@ -51,6 +63,15 @@ fn asset(request: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
         "/app.js" => ("text/javascript", include_bytes!("../ui/app.js")),
         "/model.js" => ("text/javascript", include_bytes!("../ui/model.js")),
         // Serve the shared offline data as a module without enabling WebView network requests.
+        "/us-address-examples.js" => (
+            "text/javascript",
+            concat!(
+                "export default ",
+                include_str!("../../../public/us-address-examples.json"),
+                ";"
+            )
+            .as_bytes(),
+        ),
         "/us-billing-regions.js" => (
             "text/javascript",
             concat!(
@@ -60,14 +81,8 @@ fn asset(request: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
             )
             .as_bytes(),
         ),
-        "/card-parser.js" => (
-            "text/javascript",
-            include_bytes!("../../../public/card-parser.js"),
-        ),
-        "/session-input.js" => (
-            "text/javascript",
-            include_bytes!("../../../public/session-input.js"),
-        ),
+        "/card-parser.js" => ("text/javascript", include_bytes!("../ui/card-parser.js")),
+        "/session-input.js" => ("text/javascript", include_bytes!("../ui/session-input.js")),
         _ => {
             return Response::builder()
                 .status(404)
@@ -178,7 +193,7 @@ fn clipboard(op: &str, data: &Value) -> Reply {
 }
 
 fn main() {
-    // The installer check runs the shipped WebView and bundled worker once.
+    // The installer check runs the shipped WebView and native service once.
     // Only the initial boot message is accepted. No user vault is opened.
     let check_install = std::env::args_os()
         .nth(1)
@@ -206,6 +221,12 @@ fn main() {
         let start = m.position().to_logical::<f64>(scale);
         let height = (screen.height - 96.0).clamp(610.0, 732.0);
         let width = (screen.width - 60.0).clamp(800.0, 1040.0);
+        #[cfg(feature = "smoke")]
+        let (width, height) = if std::env::var_os("SESSION_TEST_COMPACT").is_some() {
+            (800.0, 610.0)
+        } else {
+            (width, height)
+        };
         window.set_inner_size(LogicalSize::new(width, height));
         window.set_outer_position(LogicalPosition::new(
             start.x + (screen.width - width) / 2.0,
@@ -223,9 +244,9 @@ fn main() {
     let notify = events.create_proxy();
     let (tx, rx) = mpsc::sync_channel::<Action>(16);
     thread::spawn(move || {
-        let pipe = worker::Pipe::start().ok();
+        let service = worker::Service::default();
         if check_install {
-            let mut worker = pipe;
+            let mut worker = service;
             let result = rx
                 .recv_timeout(Duration::from_secs(20))
                 .ok()
@@ -243,8 +264,10 @@ fn main() {
         #[cfg(feature = "smoke")]
         let storage = vault::Memory;
         #[cfg(not(feature = "smoke"))]
-        let storage = vault::Keychain;
-        let mut flow = Flow::new(pipe, storage);
+        let storage = vault::LocalJson::new(vault::data_root());
+        #[cfg(not(feature = "smoke"))]
+        browser::recover_profiles();
+        let mut flow = Flow::new(service, storage);
         for message in rx {
             let event = if message.op == "exportHistory" && message.data == json!({}) {
                 match flow.records() {
@@ -382,4 +405,44 @@ fn main() {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod assets {
+    use super::*;
+    #[test]
+    fn address_references_are_local_unique_and_match_postal_places() {
+        let examples: Value =
+            serde_json::from_str(include_str!("../../../public/us-address-examples.json")).unwrap();
+        let regions: Value =
+            serde_json::from_str(include_str!("../../../public/us-billing-regions.json")).unwrap();
+        let mut count = 0;
+        for state in regions["states"].as_array().unwrap() {
+            let code = state["code"].as_str().unwrap();
+            let by_city = examples[code].as_object().unwrap();
+            assert!(by_city.len() > 40);
+            for (name, rows) in by_city {
+                let city = state["cities"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|v| v["name"] == *name)
+                    .unwrap();
+                let mut seen = std::collections::HashSet::new();
+                for row in rows.as_array().unwrap() {
+                    assert!(city["postalCodes"]
+                        .as_array()
+                        .unwrap()
+                        .contains(&row["postalCode"]));
+                    let line = row["line1"].as_str().unwrap();
+                    assert!(line.starts_with(|c: char| c.is_ascii_digit()));
+                    assert!(seen.insert(line.to_lowercase()));
+                    assert!(!row["place"].as_str().unwrap().is_empty());
+                    assert!(!row["source"].as_str().unwrap().is_empty());
+                    count += 1;
+                }
+            }
+        }
+        assert!(count >= 2500);
+    }
 }

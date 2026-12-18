@@ -12,7 +12,6 @@ dist/
 *.sha256
 *.assessment.json
 coverage/
-playwright-report/
 test-results/
 *.log
 *.tmp
@@ -53,6 +52,5 @@ Session-关联记录*.json
 novproxy*.json
 # Only these JSON files belong to the source tree.
 *.json
-!/package.json
-!/package-lock.json
+!/public/us-address-examples.json
 !/public/us-billing-regions.json

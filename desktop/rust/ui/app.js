@@ -1,3 +1,4 @@
+import addressExamples from './us-address-examples.js';
 import { parseCardText, passesLuhn } from './card-parser.js';
 import billingRegions from './us-billing-regions.js';
 import { inspectSessionInput } from './session-input.js';
@@ -99,6 +100,7 @@ function hint() {
       if (!S.selected?.id && val('rawCard')) return status('请点击「识别填入」并核对卡片信息。');
       if (!S.selected?.id && digits.length >= 12 && !passesLuhn(digits)) return status('请检查信用卡号。','error');
       if (!S.selected?.id && val('expiry').length >= 5 && isExpired(val('expiry'))) return status('请检查信用卡有效期。','error');
+      if (usesExample()) return status('这是公共场所的参考地址，请改为本人在发卡行登记的地址。');
       if (S.selected && !val('cvc')) return status('请填写本次安全码，已存卡片不会保存安全码。');
       if (['US','CA'].includes(val('country')) && !val('region')) return status('请填写账单地址的州或省。');
       if (['US','CA','GB'].includes(val('country')) && !val('postalCode')) return status('请填写账单地址的邮编。');
@@ -145,6 +147,14 @@ function networkData() {
     width: Number(val('width')), height: Number(val('height')) };
 }
 function billing() { return Object.fromEntries(addressKeys.map(k => [k,val(k)])); }
+function usesExample() {
+  if (val('country') !== 'US' || !val('line1')) return false;
+  const state = addressExamples[val('region').toUpperCase()];
+  if (!state) return false;
+  const city = val('city').toLowerCase();
+  const examples = state[Object.keys(state).find(name => name.toLowerCase() === city)];
+  return examples?.some(sample => sample.line1.toLowerCase() === val('line1').toLowerCase()) || false;
+}
 function cardData() { return { cardNumber: val('cardNumber'), expiry: val('expiry'), cvc: val('cvc'), billing: billing() }; }
 // Keep the draft in the textarea only. Never include it or a JSON parse
 // exception (which can quote the source) in a status message.
@@ -190,7 +200,7 @@ function refresh() {
     if (S.step === 2) enabled = S.tested && !!(S.account || validDraft);
     if (S.step === 3) enabled = !!S.account && !!S.plan;
     if (S.step === 4) enabled = !!S.account && !!S.plan &&
-      (done || (!val('rawCard') && (S.selected?.id || passesLuhn(digits)) && completeCard(cardData(), !!S.selected?.id)));
+      (done || (!usesExample() && !val('rawCard') && (S.selected?.id || passesLuhn(digits)) && completeCard(cardData(), !!S.selected?.id)));
   }
   $('next').disabled = !enabled;
   txt('nextText', busy ? busyText[S.busy] : waitingForAccount ? '重新检查登录' : S.awaiting ? '已完成验证，重新检查' : label[S.step]);
@@ -214,7 +224,7 @@ function refresh() {
   show('accountWait',waitingForAccount);
   $('viewAccountWindow').disabled = busy;
   $('token').disabled = $('getToken').disabled = $('tokenPaste').disabled = locked || !!S.account;
-  for (const el of all('#payment input,#payment select,#chooseCard,#parseCard,#manual,#editAddress,#toggleRegion')) {
+  for (const el of all('#payment input,#payment select,#chooseCard,#parseCard,#manual,#editAddress,#toggleRegion,#references')) {
     el.disabled = locked || done;
   }
   $('usCity').disabled ||= !val('usRegion');
@@ -258,7 +268,7 @@ function clearCard() {
   setAddress();
   show('newCard'); show('savedCard',false); show('nameField'); show('expiryField');
   show('billingFields'); show('addressSummary',false); show('editAddress',false);
-  txt('chooseCard','选择已存卡'); txt('cvcLabel','安全码'); txt('saveText','为此账号保存卡和账单地址');
+  txt('chooseCard','选择已存卡'); txt('cvcLabel','安全码'); txt('saveText','保存卡号和账单地址');
   txt('cardName',''); txt('cardInfo',''); txt('cardUsage','');
 }
 function clearIdentity() {
@@ -463,6 +473,67 @@ function showUsage() {
     S.selected?.id === S.last?.cardId ? '上次使用' : '本账号用过');
   show('lastUsed',!!previous);
 }
+// The reference list is local and never replaces a saved profile on selection.
+// Use native selects to keep keyboard navigation available in WebKit.
+function openReferences() {
+  const region = create('select');
+  const city = create('select');
+  region.id = 'referenceState';
+  city.id = 'referenceCity';
+  const menus = create('div',null,'grid referenceMenus');
+  for (const [s,label] of [[region,'州'],[city,'城市']]) {
+    const field = create('label',label);
+    field.append(s);
+    menus.append(field);
+  }
+  const items = create('div',null,'referenceItems');
+  const place = val('country') === 'US' ? val('region').toUpperCase() : '';
+  const current = states.find(s => [s.code,s.name.toUpperCase()].includes(place));
+  for (const state of states) region.add(new Option(stateNames[state.code] + ' · ' + state.code,state.code));
+  region.value = current?.code || 'OR';
+  const first = { OR:'Portland', DE:'Wilmington', NH:'Manchester', MT:'Billings' };
+  const list = () => {
+    items.replaceChildren();
+    const state = region.value, locality = city.value;
+    for (const row of addressExamples[state][locality] || []) {
+      const choice = button('',() => {
+        dismiss();
+        setAddress({country:'US',region:state,city:locality,postalCode:row.postalCode,line1:row.line1,name:val('name')});
+        // Show normal text fields immediately so the user can edit any part.
+        showLocation(false);
+        set('addressPreset','');
+        $('rememberCard').checked = false;
+        S.changed = true;
+        editAddress(true);
+        refresh(); hint();
+        $('line1').focus();
+        $('line1').select();
+      },'picker');
+      const text = create('div');
+      text.append(create('strong',row.line1),create('small',locality + ', ' + state + ' ' + row.postalCode),
+        create('small',row.place + ' · ' + row.source));
+      choice.append(text,create('span','填入','badge blue'));
+      items.append(choice);
+    }
+    if (!items.childElementCount) items.append(create('p','这里暂无可核对的公共地址。可在「美国 · 按州、城市和邮编选择」中填写自己的地址。'));
+  };
+  const populate = () => {
+    const state = region.value;
+    const options = states.find(s => s.code === state).cities.map(c => c.name);
+    const previous = current?.code === state && options.find(name => name.toLowerCase() === val('city').toLowerCase());
+    city.replaceChildren(...options.filter(name => addressExamples[state][name]?.length || name === previous)
+      .map(name => new Option(name + ' · ' + (addressExamples[state][name]?.length || 0) + ' 处',name)));
+    city.value = previous || first[state];
+    if (!city.value) city.selectedIndex = 0;
+    list();
+  };
+  region.addEventListener('change',populate);
+  city.addEventListener('change',list);
+  populate();
+  dialog('美国地址参考',create('p','以下为公共场所地址，仅供参考格式。选择后可逐项修改，请使用发卡行登记的本人地址。'),menus,items);
+}
+click('references',openReferences);
+
 function addressPicker() {
   const select = $('addressPreset');
   const previous = select.value;
@@ -596,7 +667,7 @@ function selectCard(card) {
     updateCardInfo();
     txt('chooseCard','更换卡片'); txt('cvcLabel','本次安全码');
     const legacy = card.id.startsWith('legacy-');
-    txt('saveText',legacy ? '将卡和地址存入本机钥匙串' : '为此账号记住卡和账单地址');
+    txt('saveText',legacy ? '另存卡号和账单地址' : '记住卡号和账单地址');
     showUsage();
     $('rememberCard').checked = !legacy && card.id === S.last?.cardId;
     editAddress(false);
@@ -773,8 +844,8 @@ async function handleState(state) {
         setNode(S.savedNode || {});
         S.networkOverrides = {};
         set('nodeRaw'); txt('nodePaste','粘贴并识别');
-        txt('connected','本地网络');
-        $('connected').title = '使用 Mac 当前的系统网络设置';
+        txt('connected','本机环境');
+        $('connected').title = '沿用当前系统网络设置';
         goto(2);
         $('token').focus({preventScroll:true});
         return;
@@ -791,8 +862,7 @@ async function handleState(state) {
       }
       set('password'); set('nodeRaw');
       const route = state.route;
-      const region = /^[A-Z]{2}$/.test(state.country) ? new Intl.DisplayNames(['zh-CN'],{type:'region'}).of(state.country) : '';
-      txt('connected', state.mode === 'ph' ? '菲律宾节点已连接' : (region ? region + '节点已连接' : '节点已连接'));
+      txt('connected','代理环境已连接');
       $('connected').title = '测试出口 IP ' + state.exitIp + (route ? ' · ' + route.protocol.toUpperCase() +
         (route.relayMode === 'system' ? ' · 系统中继' : ' · 直连节点') +
         (route.dnsMode === 'local' ? ' · 本机解析' : ' · 节点解析') : '');
@@ -838,7 +908,7 @@ async function handleState(state) {
       S.busy = ''; S.active = true; S.awaiting = 'verification';
       refresh();
       status(S.step === 4
-        ? '请在本次 Chrome 窗口完成验证后点击下方按钮，将自动继续选套餐并回填资料。'
+        ? '请在 Chrome 完成网站验证，然后重新核对账号和付款资料。'
         : '请在本次 Chrome 窗口中完成官网验证，再返回这里。','',safe(() => ask('focus')),'查看窗口');
       watch(1800);
       return;
@@ -897,7 +967,7 @@ async function runJob(mode, op, data = {}) {
   if (testing) { S.tested = false; S.testMessage = ''; }
   if (mode === 'fill') S.outcome = '';
   refresh();
-  status(op === 'useLocalNetwork' ? '正在使用本地网络…' : testing ? '正在通过 Chrome 测试节点…' : mode === 'fill' ? '正在打开所选个人套餐…' : '正在验证官网账号…',
+  status(op === 'useLocalNetwork' ? '正在使用本机环境…' : testing ? '正在通过 Chrome 测试节点…' : mode === 'fill' ? '正在打开所选个人套餐…' : '正在验证官网账号…',
     'loading', mode === 'fill' ? null : safe(() => stop(testing ? 1 : 2)), '取消');
   try {
     const task = ask(op,data);
@@ -1042,7 +1112,7 @@ async function manageCards() {
     const row = create('div',null,'historyRow');
     const description = create('div');
     description.append(create('strong',cardTitle(card)),create('small',card.billing.name + ' · ' + card.expiry));
-    row.append(description,button('移除',() => confirmAction('移除这张卡？','卡片、对应账单地址和预填记录都将从本机钥匙串移除。','移除', async () => {
+    row.append(description,button('移除',() => confirmAction('移除这张卡？','卡片、对应账单地址和预填记录都将从本地 JSON移除。','移除', async () => {
       await ask('removeCard',{id:card.id});
       await overview();
       if (S.selected?.id === card.id) selectCard(null);
@@ -1051,7 +1121,7 @@ async function manageCards() {
     },true),'danger'));
     return row;
   });
-  dialog('已存卡片',...(items.length ? items : [create('p','尚未保存卡片。填写新卡时可选择保存到本机钥匙串。')]),button('返回设置',settings));
+  dialog('已存卡片',...(items.length ? items : [create('p','尚未保存卡片。填写新卡时可选择保存到本地 JSON。')]),button('返回设置',settings));
 }
 async function showReleases() {
   await ask('openReleases');
@@ -1061,11 +1131,12 @@ function settings() {
   const items = [
     create('div', 'Session · 个人订阅' + ($('preview').hidden ? ' ' + S.version : ' · 开发预览')),
     create('p','使用已安装的 Google Chrome 和独立的临时窗口。关闭会话后清理本次浏览数据。'),
-    create('p','本地网络沿用 Mac 的系统设置。节点模式通过所填节点检测出口，连接失败时不会自动改用本地网络。'),
+    create('p','本机环境沿用系统网络设置。代理环境只通过指定节点连接，失败时不会自动切换到本机环境。'),
+    create('p','勾选保存后，节点密码、完整卡号和账单等资料会明文存入 ~/.config/chatgpt-session-launcher/personal-v2/profiles.json。登录凭证和安全码不会写入。'),
     button('管理已存卡片',manageCards,'picker'),
     button('在 GitHub 查看新版本',showReleases,'picker'),
   ];
-  if (S.savedNode) items.push(button('忘记已保存节点', () => confirmAction('忘记已保存节点？','删除钥匙串中的节点信息，不影响正在使用的连接。','忘记节点',async () => {
+  if (S.savedNode) items.push(button('忘记已保存节点', () => confirmAction('忘记已保存节点？','删除本地 JSON 中的节点信息，不影响正在使用的连接。','忘记节点',async () => {
     await ask('forgetNode');
     if (S.useSaved) setNode();
     S.savedNode = null;
@@ -1117,7 +1188,7 @@ async function boot(first = false) {
     S.savedNode = result.node;
     if (first && result.node) setNode(result.node);
     refresh(); hint();
-    if (!S.storage) toast('钥匙串不可用，本次无法保存资料');
+    if (!S.storage) toast('本地 JSON 无法读取，本次无法保存资料');
   } catch (error) {
     status(error.message,'error',() => boot(first),'重新连接');
   }

@@ -10,13 +10,13 @@
 
 **最后一步，你亲自在 ChatGPT 官网确认付款。**
 
-### [↓ 下载 Session 1.0.0 · Mac 公开预览版 · 无需编译](https://github.com/fchangjun/session-personal/releases/download/v1.0.0/Session-1.0.0-macOS-arm64.dmg)
+### [↓ 下载 Session 1.1.0 · Mac 公开预览版 · Apple 芯片](https://github.com/fchangjun/session-personal/releases/download/v1.1.0/Session-1.1.0-macOS-arm64.dmg)
 
-[安装指南](docs/install.md)　·　[版本说明与校验值](https://github.com/fchangjun/session-personal/releases/tag/v1.0.0)　·　[所有版本](https://github.com/fchangjun/session-personal/releases)　·　[更新记录](CHANGELOG.md)　·　[从源码运行](docs/development.md)
+[安装指南](docs/install.md)　·　[版本说明与校验值](https://github.com/fchangjun/session-personal/releases/tag/v1.1.0)　·　[已发布版本](https://github.com/fchangjun/session-personal/releases)　·　[更新记录](CHANGELOG.md)　·　[从源码运行](docs/development.md)
 
 Apple 芯片 Mac　·　macOS 14 及以上　·　需安装 Google Chrome　·　[仅限非商业使用](LICENSE)
 
-预览版使用普通临时签名，未经 Apple 公证，macOS 可能阻止打开。[查看签名与校验说明](docs/install.md)
+预览版使用临时签名，未经 Apple 公证，未通过本机 Gatekeeper 分发检查，macOS 可能阻止打开。[查看签名与校验说明](docs/install.md)
 
 </div>
 
@@ -42,16 +42,17 @@ Apple 芯片 Mac　·　macOS 14 及以上　·　需安装 Google Chrome　·�
 
 ![使用模拟资料展示按邮箱匹配的上次预填套餐、卡片尾号及可逐项复制的账单地址](docs/screenshots/billing.png)
 
-截图使用模拟账号和账单。「曾预填」只表示表单填过，扣款结果请在官网查账单。
+旧版截图使用模拟账号和账单。「曾预填」只表示表单填过，扣款结果请在官网查账单。
 
 ## 第一次使用
 
-1. **运行应用。** 打开 [DMG](https://github.com/fchangjun/session-personal/releases/download/v1.0.0/Session-1.0.0-macOS-arm64.dmg)，按[安装说明](docs/install.md)把 Session 拖入「应用程序」。默认选[本地网络](docs/screenshots/network.png)，无需额外购买节点。
+1. **选择环境。** 按[安装说明](docs/install.md)打开应用，默认使用「本机环境」。需要使用代理时选择「代理环境」，填写并测试获授权的节点。无需先指定国家或地区。
 2. **验证本人账号。** 点击「获取 Token」，确认浏览器中登录的账号。只在自己信任的设备上把本人的会话凭证粘贴到应用。输入框明文显示，操作前请关闭录屏和共享。
-3. **去官网核对。** 选套餐，使用本人卡片及发卡行登记地址。付款前看清邮箱、币种、总价和续费条款。完成后结束会话，关闭本次独立窗口。
+3. **填写本人资料。** 在「付款资料 → 参考地址」中可按州、城市查看公开场所的地址格式。选中后直接编辑，按发卡行登记信息修改。没有示例的地方可以手填。
+4. **去官网核对。** 付款前看清邮箱、币种、总价和续费条款。完成后结束会话，关闭本次独立窗口。
 
 > [!IMPORTANT]
-> 会话凭证可以用来访问账号，切勿发给任何人。勾选保存后，完整卡号、有效期及账单地址会写入本机钥匙串。安全码每次重填。导出的 JSON 含邮箱和明文账单地址。[了解哪些数据会保留、如何清理](SECURITY.md)
+> 会话凭证可以用来访问账号，切勿发给他人。勾选保存后，节点密码、完整卡号、有效期和账单信息会按所选项目以明文写入本地 JSON。安全码每次重填。原来只存在钥匙串中的资料需要重新输入。[资料路径与清理方式](SECURITY.md)
 
 ## 下次更新去哪找？
 
@@ -59,6 +60,6 @@ Apple 芯片 Mac　·　macOS 14 及以上　·　需安装 Google Chrome　·�
 
 ## 给想读源码的人
 
-Rust 和系统 WebKit 负责桌面界面、流程校验和钥匙串。打包应用自带 Node.js，Playwright 驱动本机 Chrome。[开发与测试](docs/development.md) · [发布流程](docs/releasing.md) · [贡献指南](CONTRIBUTING.md) · [第三方声明](THIRD_PARTY_NOTICES.md)
+Rust 负责桌面宿主、网络、会话、预填和打包。系统 WebKit 显示内置界面，Rust 通过专用进程管道驱动本机 Chrome。[开发与测试](docs/development.md) · [发布流程](docs/releasing.md) · [贡献指南](CONTRIBUTING.md) · [第三方声明](THIRD_PARTY_NOTICES.md)
 
 Session 由社区独立开发，与 OpenAI 及网络服务商无隶属关系。源码及应用按 [PolyForm Noncommercial 1.0.0](LICENSE) 提供，欢迎非商业学习、修改与分享。商业使用需另行获得授权。

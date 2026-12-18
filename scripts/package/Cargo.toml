@@ -1,0 +1,18 @@
+[package]
+name = "session-package"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+publish = false
+license = "PolyForm-Noncommercial-1.0.0"
+
+[[bin]]
+name = "session-package"
+path = "../package.rs"
+
+[dependencies]
+serde_json = "1"
+tempfile = "3"
+
+[profile.release]
+opt-level = 1

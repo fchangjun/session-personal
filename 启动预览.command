@@ -1,7 +1,20 @@
 #!/bin/zsh
-set -e
-cd "$(dirname "$0")"
-if ! command -v node >/dev/null 2>&1 && [ -s "$HOME/.nvm/nvm.sh" ]; then
-  source "$HOME/.nvm/nvm.sh"
+set -eu
+cd "${0:A:h}"
+if [[ -x .local/session-rust/cargo/bin/cargo && -z "${RUSTUP_HOME:-}" ]]; then
+  export CARGO_HOME="$PWD/.local/session-rust/cargo" RUSTUP_HOME="$PWD/.local/session-rust/rustup"
+  export PATH="$CARGO_HOME/bin:$PATH"
 fi
-exec node scripts/run-node.js scripts/run-personal.js
+export MACOSX_DEPLOYMENT_TARGET=14.0
+cd desktop/rust
+case "${1:-}" in
+  --smoke)
+    cargo build --locked --release --features dev,smoke
+    log="$("${CARGO_TARGET_DIR:-target}/release/session-personal")"
+    print -r -- "$log"
+    [[ "$log" == *"SESSION_SMOKE OK"* ]]
+    ;;
+  --test) exec cargo test --locked --release -- --test-threads=4 ;;
+  "") exec cargo run --locked --release --features dev ;;
+  *) print -u2 "用法：启动预览.command [--smoke | --test]"; exit 2 ;;
+esac

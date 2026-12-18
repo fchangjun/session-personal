@@ -38,19 +38,18 @@
   </header>
   <main>
     <nav aria-label="订阅步骤" id="steps">
-      <button data-step="1" aria-current="step"><i>1</i>配置网络</button><b></b>
+      <button data-step="1" aria-current="step"><i>1</i>选择环境</button><b></b>
       <button data-step="2" disabled><i>2</i>验证账号</button><b></b>
       <button data-step="3" disabled><i>3</i>选择套餐</button><b></b>
       <button data-step="4" disabled><i>4</i>付款资料</button>
     </nav>
     <div id="content">
       <section id="network" aria-labelledby="netTitle">
-        <div class="heading"><h1 id="netTitle" tabindex="-1">选择网络</h1><span class="badge amber" id="networkStatus" hidden>待配置</span></div>
+        <div class="heading"><h1 id="netTitle" tabindex="-1">选择环境</h1><span class="badge amber" id="networkStatus" hidden>待配置</span></div>
         <div id="missing" class="notice" hidden><span>未找到 Google Chrome，请安装到“应用程序”后继续。</span><button id="chromeCheck">重新检测</button></div>
         <div id="networkModes" role="radiogroup" aria-labelledby="netTitle">
-          <label><span data-icon="mac"></span><span>本地网络<small>跟随 Mac 系统设置</small></span><input id="localMode" type="radio" name="networkMode" value="local" checked aria-label="本地网络"></label>
-          <label><span data-icon="pin"></span><span>菲律宾节点<small>验证菲律宾出口</small></span><input id="phMode" type="radio" name="networkMode" value="ph" aria-label="菲律宾节点"></label>
-          <label><span data-icon="globe"></span><span>其他地区节点<small>不限出口地区</small></span><input id="otherMode" type="radio" name="networkMode" value="other" aria-label="其他地区节点"></label>
+          <label><span data-icon="mac"></span><span>本机环境<small>沿用系统网络设置</small></span><input id="localMode" type="radio" name="networkMode" value="local" checked aria-label="本机环境"></label>
+          <label><span data-icon="globe"></span><span>代理环境<small>通过指定节点连接</small></span><input id="proxyMode" type="radio" name="networkMode" value="proxy" aria-label="代理环境"></label>
         </div>
         <div id="localInfo">
           <svg viewBox="0 0 176 92" aria-hidden="true" fill="none">
@@ -85,7 +84,7 @@
           <div><label for="password">密码</label><div class="inner"><input id="password" type="password" placeholder="请输入节点密码" autocomplete="off" maxlength="4096"><button id="eye" data-icon="hidden" aria-label="显示密码"></button></div></div>
         </div>
         <div class="row options">
-          <label class="check"><input type="checkbox" id="rememberNode">记住此节点</label>
+          <label class="check"><input type="checkbox" id="rememberNode">记住此节点（含密码，明文存入本地 JSON）</label>
           <button id="advanced" data-icon="sliders" aria-expanded="false" aria-controls="advancedFields">高级设置<span data-icon="down"></span></button>
         </div>
         <div class="grid fields inset" hidden id="advancedFields">
@@ -100,7 +99,7 @@
         </div>
       </section>
       <section id="identity" hidden aria-labelledby="accountTitle">
-        <div class="heading"><h1 id="accountTitle" tabindex="-1">验证账号</h1><div class="right"><span class="good" id="connected"></span><span class="divider"></span><button id="changeNode">更换网络</button></div></div>
+        <div class="heading"><h1 id="accountTitle" tabindex="-1">验证账号</h1><div class="right"><span class="good" id="connected"></span><span class="divider"></span><button id="changeNode">更换环境</button></div></div>
         <div id="tokenEditor">
           <div class="row tokenTitle">
             <div class="flex"><h2><label for="token">登录凭证</label></h2><button id="help" data-icon="help">填写说明</button></div>
@@ -150,11 +149,11 @@
               <label><span id="cvcLabel">安全码</span><input id="cvc" type="password" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="CVC"></label>
             </div>
             <label id="nameField">持卡人姓名<input id="name" autocomplete="off" spellcheck="false" maxlength="120" placeholder="与卡片上的姓名一致"></label>
-            <div class="saveOptions"><label class="check"><input type="checkbox" id="rememberCard"><span id="saveText">为此账号保存卡和账单地址</span></label><span class="muted">不保存安全码</span></div>
+            <div class="saveOptions"><label class="check"><input type="checkbox" id="rememberCard"><span id="saveText">保存卡号和账单地址</span></label><span class="muted">本地 JSON 明文保存，不含安全码</span></div>
             <button id="manual">在官网手动填写</button>
           </div>
           <div>
-            <div class="row"><h2 data-icon="pin">账单地址</h2><button data-icon="copy" id="copyAll">复制全部</button></div>
+            <div class="row"><h2 data-icon="pin">账单地址</h2><div class="right"><button id="references">参考地址</button><span class="divider"></span><button data-icon="copy" id="copyAll">复制全部</button></div></div>
             <select id="addressPreset" aria-label="选择账单地址"><option value="">填写发卡行登记地址</option></select>
             <div id="billingFields">
               <div class="countryField">

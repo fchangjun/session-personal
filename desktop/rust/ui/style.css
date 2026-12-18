@@ -50,7 +50,7 @@ h2 .icon{width:24px;height:24px}
 .green{background:#e5f5e9;color:var(--green)}
 .blue{background:#e7efff;color:var(--blue)}
 #preview{font-size:12px;padding:3px 8px;margin-left:-8px}
-#networkModes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:18px}
+#networkModes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:18px}
 #networkModes label{min-width:0;display:flex;align-items:center;gap:12px;padding:14px 16px;cursor:pointer;border:1px solid var(--border);border-radius:11px;color:var(--navy);font-size:16px;font-weight:600;background:white;line-height:1.4;transition:background .15s,border-color .15s}
 #networkModes label:hover{border-color:#8daffa}
 #networkModes label:has(:checked){background:#f1f6ff;border-color:var(--blue);box-shadow:inset 0 0 0 .5px var(--blue);color:var(--blue)}
@@ -214,6 +214,14 @@ footer{flex:none;padding:9px 0 clamp(18px,4.1vh,40px)}
 .spinner{width:17px;height:17px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .75s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 dialog{color:var(--navy);width:min(470px,85vw);padding:22px 24px 24px;border-radius:16px;border:1px solid var(--line);box-shadow:0 20px 75px #10234535;max-height:84vh}
+.referenceMenus{gap:12px}
+.referenceMenus select{margin-top:5px}
+.referenceItems{display:grid;gap:8px}
+.referenceItems .picker strong{font-weight:600}
+.referenceItems .picker:hover{border-color:var(--blue);background:#f5f8ff}
+.referenceItems .badge{flex:none}
+#references,#copyAll{font-size:14px}
+.saveOptions .muted{font-size:12px}
 dialog::backdrop{background:#13213e45}
 dialog h2{font-size:19px}
 #dismiss{width:28px;height:28px;color:var(--text);font-size:17px}

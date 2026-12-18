@@ -2,6 +2,15 @@
 
 安装包和对应的源代码入口见 [GitHub Releases](https://github.com/fchangjun/session-personal/releases)。每次更新请先阅读该版本的系统要求和签名说明。
 
+## 1.1.0 · 公开预览 · 2026 年 12 月 18 日
+
+[下载这个版本的 Mac 安装包](https://github.com/fchangjun/session-personal/releases/tag/v1.1.0)　·　[安装与升级说明](docs/install.md)
+
+- 首屏只保留「本机环境」「代理环境」，代理检测不限制出口地区。
+- 勾选保存的资料写入个人目录下的明文 JSON，不访问旧钥匙串。继续只读匹配旧版 cards.json。
+- 「付款资料」增加美国四州公开场所地址参考，选入后可修改全部地址字段。
+- Rust 接管代理、Chrome 会话、账号核对、结账预填和安装包构建，移除 Node.js 与 Playwright。沿用系统 WebKit 界面和本人确认付款的流程。
+
 ## 1.0.0 · 首次公开发布 · 2026 年 12 月 17 日
 
 [下载这个版本的 Mac 安装包](https://github.com/fchangjun/session-personal/releases/tag/v1.0.0)　·　[安装与更新说明](docs/install.md)

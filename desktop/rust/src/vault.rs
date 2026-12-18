@@ -130,39 +130,149 @@ pub trait Storage {
     fn save(&self, book: &Book) -> Result<(), ()>;
 }
 
-#[cfg(all(target_os = "macos", not(feature = "smoke")))]
-pub struct Keychain;
-#[cfg(all(target_os = "macos", not(feature = "smoke")))]
-mod mac {
-    use super::*;
-    use security_framework::passwords::{
-        delete_generic_password, get_generic_password, set_generic_password,
-    };
+/// Keep the previous launcher's cards.json intact. Only this version's profiles
+/// go into personal-v2. Do not silently fall back to the current directory.
+#[cfg_attr(feature = "smoke", allow(dead_code))]
+pub fn data_root() -> Option<std::path::PathBuf> {
+    std::env::home_dir()
+        .filter(|p| p.is_absolute())
+        .map(|p| p.join(".config/chatgpt-session-launcher"))
+}
 
-    const SERVICE: &str = "local.session.personal";
-    const ACCOUNT: &str = "saved-profiles-v1";
-    const NOT_FOUND: i32 = -25300;
-    impl Storage for Keychain {
-        fn load(&self) -> Result<Book, ()> {
-            match get_generic_password(SERVICE, ACCOUNT) {
-                Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| ()),
-                Err(e) if e.code() == NOT_FOUND => Ok(Book::default()),
-                Err(_) => Err(()),
+#[cfg(any(not(feature = "smoke"), test))]
+mod local {
+    use super::*;
+    #[cfg(unix)]
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+    use std::{
+        fs::{self, DirBuilder, File},
+        io::{self, Read, Write},
+        path::PathBuf,
+    };
+    const LIMIT: u64 = 8 * 1024 * 1024;
+
+    pub struct LocalJson {
+        dir: Option<PathBuf>,
+    }
+
+    impl LocalJson {
+        pub fn new(root: Option<PathBuf>) -> Self {
+            Self {
+                dir: root.map(|root| root.join("personal-v2")),
             }
         }
-        fn save(&self, book: &Book) -> Result<(), ()> {
+        fn file(&self) -> io::Result<PathBuf> {
+            let dir = self.dir.as_ref().ok_or(io::ErrorKind::NotFound)?;
+            let mut make = DirBuilder::new();
+            make.recursive(true);
+            #[cfg(unix)]
+            make.mode(0o700);
+            make.create(dir)?;
+            if !dir.symlink_metadata()?.is_dir() {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+            #[cfg(unix)]
+            fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+            Ok(dir.join("profiles.json"))
+        }
+        fn read(&self) -> io::Result<Book> {
+            let path = self.file()?;
+            let mut opts = File::options();
+            opts.read(true);
+            #[cfg(unix)]
+            opts.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+            let file = match opts.open(&path) {
+                Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Book::default()),
+                result => result?,
+            };
+            let meta = file.metadata()?;
+            if !meta.is_file() || meta.len() > LIMIT {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+            #[cfg(unix)]
+            file.set_permissions(fs::Permissions::from_mode(0o600))?;
+            let mut bytes = Vec::new();
+            file.take(LIMIT + 1).read_to_end(&mut bytes)?;
+            if bytes.len() as u64 > LIMIT {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+            Ok(serde_json::from_slice(&bytes)?)
+        }
+        fn write(&self, book: &Book) -> io::Result<()> {
+            let path = self.file()?;
             if book.node.is_none() && book.cards.is_empty() && book.visits.is_empty() {
-                return match delete_generic_password(SERVICE, ACCOUNT) {
-                    Ok(_) => Ok(()),
-                    Err(e) if e.code() == NOT_FOUND => Ok(()),
-                    Err(_) => Err(()),
+                return match fs::remove_file(path) {
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+                    result => result,
                 };
             }
-            let bytes = serde_json::to_vec(book).map_err(|_| ())?;
-            set_generic_password(SERVICE, ACCOUNT, &bytes).map_err(|_| ())
+            let mut tmp = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
+            #[cfg(unix)]
+            tmp.as_file()
+                .set_permissions(fs::Permissions::from_mode(0o600))?;
+            serde_json::to_writer_pretty(&mut tmp, book)?;
+            tmp.write_all(b"\n")?;
+            if tmp.as_file().metadata()?.len() > LIMIT {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+            tmp.as_file().sync_all()?;
+            tmp.persist(path)?;
+            Ok(())
+        }
+    }
+    impl Storage for LocalJson {
+        fn load(&self) -> Result<Book, ()> {
+            self.read().map_err(|_| ())
+        }
+        fn save(&self, book: &Book) -> Result<(), ()> {
+            self.write(book).map_err(|_| ())
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        #[test]
+        fn private_round_trip_and_clear() {
+            let temp = tempfile::tempdir().unwrap();
+            let store = LocalJson::new(Some(temp.path().to_owned()));
+            let mut book = store.load().unwrap();
+            let path = store.file().unwrap();
+            assert!(!path.exists());
+            book.node=Some(serde_json::from_value(json!({"host":"example.org","username":"me","password":"fixture", "port":8080,"protocol":"http","width":1280,"height":800,"cvc":"never","token":"never"})).unwrap());
+            store.save(&book).unwrap();
+            assert_eq!(store.load().unwrap().node.unwrap().password, "fixture");
+            assert!(!fs::read_to_string(&path).unwrap().contains("never"));
+            #[cfg(unix)]
+            {
+                assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+                assert_eq!(
+                    path.parent()
+                        .unwrap()
+                        .metadata()
+                        .unwrap()
+                        .permissions()
+                        .mode()
+                        & 0o777,
+                    0o700
+                );
+            }
+            store.save(&Book::default()).unwrap();
+            assert!(!path.exists());
+            fs::write(&path, "{invalid").unwrap();
+            assert!(store.load().is_err());
+            assert_eq!(fs::read_to_string(&path).unwrap(), "{invalid");
+            #[cfg(unix)]
+            {
+                fs::remove_file(&path).unwrap();
+                std::os::unix::fs::symlink(temp.path().join("other"), path).unwrap();
+                assert!(store.load().is_err());
+            }
         }
     }
 }
+#[cfg(not(feature = "smoke"))]
+pub use local::LocalJson;
 
 #[cfg(any(test, feature = "smoke"))]
 pub struct Memory;
