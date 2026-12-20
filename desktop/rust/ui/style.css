@@ -129,7 +129,7 @@ input[type=checkbox]{width:17px;height:17px;padding:0;accent-color:var(--blue);c
 #avatar{display:grid;place-items:center;width:61px;height:61px;font-size:31px;font-weight:600;border-radius:50%;color:#0a49bc;background:#c9deff;flex:none}
 #accountEmail{font-size:22px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;letter-spacing:-.3px}
 #currentPlan{color:#526480;display:block;margin-top:4px;font-size:16px}
-#accountEmail,.email span,.summaryRow,.quoteRow,.selectable,.historyRow{-webkit-user-select:text;user-select:text}
+#accountEmail,.email span,.quoteRow,.selectable,.historyRow{-webkit-user-select:text;user-select:text}
 .accountData,.email,.email span,.historyRow>div{min-width:0}
 .email{font-size:15px;color:var(--navy)}
 .email span,.historyRow strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -138,7 +138,7 @@ input[type=checkbox]{width:17px;height:17px;padding:0;accent-color:var(--blue);c
 #plans{margin-top:24px;display:grid;gap:13px;grid-template-columns:repeat(3,minmax(0,1fr))}
 .plan{display:flex;flex-direction:column;align-items:stretch;justify-content:start;gap:0;color:var(--navy);border:1px solid var(--border);border-radius:12px;text-align:left;padding:14px 17px;background:#fff;min-height:clamp(131px,19.5vh,164px);font-weight:400;font-variant-numeric:tabular-nums}
 .plan:hover:not(:disabled){border-color:#6799fa;background:#fafcff;color:var(--navy)}
-.plan[aria-pressed=true],#savedCard,.picker.chosen{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue);background:linear-gradient(110deg,#f4f8ff,#eaf1ff)}
+.plan[aria-pressed=true],.picker.chosen{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue);background:linear-gradient(110deg,#f4f8ff,#eaf1ff)}
 .plan:disabled{background:#f6f8fc;color:#374258}
 .plan strong{font-size:22px;letter-spacing:-.45px;font-weight:690;line-height:1.25}
 .plan .row{margin-bottom:10px;justify-content:flex-start;gap:12px}
@@ -160,42 +160,41 @@ input[type=checkbox]{width:17px;height:17px;padding:0;accent-color:var(--blue);c
 .columns label>input,.columns label>.inner{margin-top:4px;font-size:15px}
 .columns input,.columns select{border-radius:6px;padding-left:11px}
 .columns .grid{gap:15px}
-#newCard>label,.cardRow,#nameField{margin-top:12px}
-.numberBox{position:relative}
-#cardMask{position:absolute;left:12px;right:12px;bottom:0;height:var(--numberH,37px);font-size:15px;letter-spacing:1.4px;pointer-events:none;align-items:center;display:none}
-.numberBox:not(:focus-within) input:not(:placeholder-shown){color:transparent}
-.numberBox:not(:focus-within) input:not(:placeholder-shown)+#cardMask{display:flex}
-#cardMask strong{margin-left:auto;color:#153a99;font-size:15px;font-weight:750;letter-spacing:0;font-style:italic}
-#newCard input:not(.pasteBox input),.cardRow input,#nameField input{--h:37px}
+#numberField,.cardRow,#nameField{margin-top:12px}
+#numberField .locationHeader{gap:10px}
+#numberField .inner,.cardRow .inner{margin-top:4px}
+#numberField,.cardRow,#nameField{--h:37px}
+.numberBox{font-variant-numeric:tabular-nums}
+#cardMask{position:absolute;inset:0 41px 0 12px;font-size:15px;letter-spacing:1px;pointer-events:none;align-items:center;display:none}
+#cardNumber[type=password]:not(:focus):not(:placeholder-shown){color:transparent}
+#cardNumber[type=password]:not(:focus):not(:placeholder-shown)+#cardMask{display:flex}
+#cardMask strong{margin-left:auto;color:#153a99;font-weight:700;letter-spacing:0;font-style:italic}
+#cardEye:disabled,#cvcEye:disabled{color:#9ca9bd;background:transparent}
+#cardEye[aria-pressed=true],#cvcEye[aria-pressed=true]{background:#e8f1ff}
+#savedCard,#expiry[readonly]{background:#f4f8ff;border:1px solid #bed1ef}
+#savedCard{width:100%;height:var(--h);display:flex;align-items:center;padding:0 42px 0 11px;border-radius:6px;font-size:15px}
+#cardName{font-weight:550;letter-spacing:.4px;-webkit-user-select:text;user-select:text}
+#cardUsage{font-size:12px;color:#164ba7;text-align:right}
 #billingFields>*,#usFields>.grid{margin-top:8px}
+#billingFields>.countryField{margin-top:12px}
+#referenceHint{margin-left:5px;font-size:12px;color:#945512}
 .locationHeader{display:flex;align-items:center;justify-content:space-between}
 #toggleRegion{font-size:13px;padding:0;line-height:1.35}
 .countryField>.inner{margin-top:4px;font-size:15px}
 #usFields>.grid{grid-template-columns:minmax(0,1fr) 135px}
 #usFields .inner>select{padding-right:55px;background-position:right 35px center}
 #manualPostalCode[hidden]+label{grid-column:1/-1}
-#addressPreset,.cardPaste,#savedCard{margin-top:14px}
-.cardPaste{height:41px;border:none;background:#f1f5fb;gap:9px;padding:0 6px 0 12px;border-radius:8px}
-.cardPaste>button,.cardPaste input,.cardPaste>span .icon{font-size:14px}
-.cardPaste>span .icon{width:18px;height:18px}
-#savedCard{border:1px solid #608fff;border-radius:10px;padding:14px 20px;box-shadow:none}
-#savedCard .row{justify-content:start}
-#cardName{font-size:18px}
-#cardInfo{color:#445270;font-size:15px;margin-top:8px;overflow-wrap:anywhere}
-#cardUsage,.picker small.usage{color:#164ba7;font-size:13px;margin-top:6px;line-height:1.4}
+.picker small.usage{color:#164ba7;font-size:13px;margin-top:6px;line-height:1.4}
 .recordTools{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .recordTools button{font-size:14px}
 .recordTools .export{margin-left:auto}
 .historyRow small{line-height:1.45}
-.cardRow:has(#expiryField[hidden]){grid-template-columns:1fr;margin-top:21px}
+.historyActions{display:grid;justify-items:end;gap:5px;flex:none}
+.historyActions button{font-size:14px}
 .saveOptions{margin-top:15px;gap:13px;flex-wrap:wrap;font-size:13px}
 .saveOptions .check{font-size:14px}
 .muted{font-weight:400;color:var(--muted)}
 #manual{font-size:14px;margin-top:11px}
-#addressSummary{margin:13px 0 7px;border:1px solid var(--border);border-radius:8px;padding:0 12px}
-.summaryRow{display:grid;grid-template-columns:80px 1fr 25px;align-items:center;gap:8px;min-height:39px;font-size:14px;overflow-wrap:anywhere}
-.summaryRow+.summaryRow{border-top:1px solid var(--line)}
-.summaryRow span:first-child{color:var(--muted)}
 footer{flex:none;padding:9px 0 clamp(18px,4.1vh,40px)}
 #message{min-height:28px;gap:9px;justify-content:center;color:#526079;font-size:14px;margin-bottom:14px;line-height:1.4}
 #message.error{color:#b23520}
@@ -270,9 +269,8 @@ dialog h2{font-size:19px}
   #quote{margin-top:14px}
   .columns{margin-top:13px}
   #payment{--h:30px}
-  .numberBox{--numberH:34px}
-  #newCard>label,.cardRow,#nameField,#addressPreset,.cardPaste,#savedCard,.saveOptions,#manual{margin-top:8px}
-  #newCard input:not(.pasteBox input),.cardRow input,#nameField input{--h:34px}
+  #numberField,.cardRow,#nameField,#billingFields>.countryField,.saveOptions,#manual{margin-top:8px}
+  #numberField,.cardRow,#nameField{--h:34px}
   #billingFields>*,#usFields>.grid{margin-top:6px}
   .legend{margin:19px 0 12px}
   .options{margin-top:15px}
@@ -285,11 +283,9 @@ dialog h2{font-size:19px}
   .primary,#back{height:42px}
   #message{margin-bottom:7px;font-size:13px}
   #payment{--h:28px}
-  .numberBox{--numberH:31px}
-  #newCard input:not(.pasteBox input),.cardRow input,#nameField input{--h:31px}
+  #numberField,.cardRow,#nameField{--h:31px}
   .columns{margin-top:9px}
   .columns h2{font-size:16px}
-  .cardPaste{height:36px}
   #billingFields>*,#usFields>.grid,#manual{margin-top:4px}
   .saveOptions{margin-top:8px}
   #plans{gap:10px}

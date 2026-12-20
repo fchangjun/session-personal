@@ -24,13 +24,28 @@ const visible = el => {
 const enabled = el => !el.matches(':disabled,[aria-disabled="true"]');
 const headings = 'h1,h2,h3,h4,h5,h6,[role="heading"]';
 const clean = s => (s||'').replace(/\s+/g,' ').trim().slice(0,240);
+const text = el => {
+  if (!el) return '';
+  const parts = [...el.childNodes].map(n => n.nodeType===3 ? n.textContent :
+    (n.nodeType===1 && visible(n) ? text(n) : '')).filter(s => s && s.trim());
+  return clean(parts.join(' ') || el.innerText);
+};
 const label = el => clean(el.getAttribute('aria-label') ||
-  (el.getAttribute('aria-labelledby')||'').split(/\s+/).map(id=>document.getElementById(id)?.innerText).filter(Boolean).join(' ') ||
-  (el.type==='submit' && el.tagName==='INPUT' ? el.value : el.innerText) ||
-  [...(el.labels||[])].map(l=>l.innerText).join(' '));
+  (el.getAttribute('aria-labelledby')||'').split(/\s+/).map(id=>text(document.getElementById(id))).filter(Boolean).join(' ') ||
+  (el.type==='submit' && el.tagName==='INPUT' ? el.value : text(el)) ||
+  [...(el.labels||[])].map(l=>text(l)).join(' '));
 "#;
 
 pub(super) fn run(browser: &mut Browser, frame: &Frame, body: &str, args: Value) -> Reply {
+    run_with_gesture(browser, frame, body, args, false)
+}
+pub(super) fn run_with_gesture(
+    browser: &mut Browser,
+    frame: &Frame,
+    body: &str,
+    args: Value,
+    user_gesture: bool,
+) -> Reply {
     let parents = frame
         .ancestors
         .iter()
@@ -40,7 +55,7 @@ pub(super) fn run(browser: &mut Browser, frame: &Frame, body: &str, args: Value)
     let request = json!({"url":frame.url, "parents":parents, "args":args});
     let expression =
         format!("((request)=>{{{COMMON}\nconst args = request.args;\n{body}\n}})({request})");
-    let reply = browser.evaluate(frame, &expression)?;
+    let reply = browser.evaluate_with_gesture(frame, &expression, user_gesture)?;
     if reply.is_null() {
         Err(changed())
     } else {
@@ -82,18 +97,22 @@ const INVENTORY: &str = r#"
 const dialogs = all(document,'dialog,[role="dialog"]').filter(visible);
 const scope = args.pricing && dialogs.length===1 ? dialogs[0] : document;
 const clickable = 'button,a[href],[role="button"],[role="link"],[role="radio"],[role="tab"],input[type="radio"],input[type="button"],input[type="submit"]';
-const controls = all(scope,clickable).filter(visible);
+const radioLabels = args.pricing ? [] : all(scope,'label').filter(el => visible(el) &&
+  el.control?.matches('input[type="radio"]') && !visible(el.control) &&
+  !all(el,'button,[role="button"],[role="tab"],[role="radio"]').some(visible));
+const controls = [...all(scope,clickable).filter(visible), ...radioLabels];
 const titles = el => all(el,headings).filter(visible).map(label);
 function group(el) {
   if (!args.pricing) return [];
   const wrapper = el.closest('[data-testid$="-pricing-modal-column-wrapper"]');
-  const owner = wrapper?.dataset.testid.split('-')[0] || '';
+  const rawOwner = wrapper?.dataset.testid.replace(/-pricing-modal-column-wrapper$/i,'').replace(/^chatgpt-/i,'') || '';
+  const owner = /^(?:free|go|plus|pro|business|enterprise|edu|100|200|500)$/i.test(rawOwner) ? rawOwner : '';
   const floor = wrapper || el.closest('article,section,[role="dialog"]');
   for (let p=el.parentElement; p && !p.matches('main,body,html'); p=p.parentElement) {
     const names = titles(p);
     if (names.length) return [owner, ...names].filter(Boolean);
     const simple = all(p,'span,div,p,b,strong,legend').filter(n=>!n.closest(clickable) && !n.children.length &&
-      visible(n) && /^(?:ChatGPT\s*)?(?:免费版?|Free|Go|Plus|Pro(?:\s+\$?(?:100|200|500))?|Business|Enterprise|Edu)$/i.test(label(n)));
+      visible(n) && /^(?:ChatGPT\s*)?(?:免费版?|Free(?: plan)?|Go|Plus|Pro(?:\s+\$?(?:100|200|500))?|Business|Enterprise|Edu)(?:\s*(?:推荐|热门|当前热门|最受欢迎|Recommended|(?:Most\s+)?Popular))?$/i.test(label(n)));
     if (simple.length===1) return [owner, label(simple[0])].filter(Boolean);
     if (floor===p) break;
   }
@@ -102,17 +121,23 @@ function group(el) {
 function describe(el,index) {
   const link=el.closest('a[href]');
   const form=el.form || el.closest('form,[role="form"]');
+  const lbl=el.closest('label');
+  const radio=el.matches('input[type="radio"]') ? el :
+    (lbl?.control?.matches('input[type="radio"]') ? lbl.control : null);
+  const targetEl=el.tagName==='LABEL' && radio ? radio : el;
   const button=el.matches('button,[role="button"],input[type="button"],input[type="submit"]');
-  const choice=el.matches('[role="tab"],[role="radio"],input[type="radio"]');
-  const safe = !el.matches('[formaction],[type="submit" i],[type="image" i]') &&
-    !(el.form && ['submit','image'].includes(el.type)) && !link?.hasAttribute('download') &&
+  const choice=el.matches('[role="tab"],[role="radio"],input[type="radio"]') || (el.tagName==='LABEL' && !!radio);
+  const labelSafe=!lbl || (!!radio && !lbl.querySelector('input[type="checkbox"],button[type="submit"],input[type="submit"]')) ||
+    (!lbl.control && !lbl.querySelector('input[type="checkbox"],input[type="radio"],button[type="submit"],input[type="submit"]'));
+  const safe = !targetEl.matches('[formaction],[type="submit" i],[type="image" i]') &&
+    !(targetEl.form && ['submit','image'].includes(targetEl.type)) && !link?.hasAttribute('download') &&
     !(args.pricing && form?.querySelector('input[autocomplete*="cc-"],input[name="cardNumber"],iframe[src*="stripe.com"]')) &&
-    (args.pricing || (!link && (!el.closest('label') || el.matches('input[type="radio"]'))));
-  return {index,label:label(el),text:clean(el.innerText),tag:clean([el.id,el.dataset.testid,choice?el.getAttribute('value'):''].join(' ')),
+    (args.pricing || (!link && labelSafe));
+  return {index,label:label(el),text:text(el),tag:clean([el.id,el.dataset.testid,radio?.id||'',radio?.dataset?.testid||'',(choice||radio)?(targetEl.getAttribute('value')||radio?.getAttribute('value')||''):''].join(' ')),
     heading:group(el),href:link?.href||'',
-    selected:el.checked===true || ['aria-checked','aria-pressed','aria-selected'].some(a=>el.getAttribute(a)==='true') ||
+    selected:radio?.checked===true || el.checked===true || ['aria-checked','aria-pressed','aria-selected'].some(a=>el.getAttribute(a)==='true') ||
       el.dataset.state==='active' || el.classList.contains('p-Tab--selected'),
-    enabled:enabled(el),switch:choice || el.hasAttribute('aria-pressed'),expanded:el.getAttribute('aria-expanded'),
+    enabled:enabled(el) && (!radio || enabled(radio)),switch:choice || el.hasAttribute('aria-pressed'),expanded:el.getAttribute('aria-expanded'),
     safe,inForm:!!form,button,choice};
 }
 if (args.target) {
@@ -156,11 +181,13 @@ pub(super) fn activate(
     control: &Control,
     action: Action,
 ) -> Result<()> {
-    let ok = run(
+    let scroll = matches!(action, Action::ScrollOnly);
+    let ok = run_with_gesture(
         browser,
         frame,
         INVENTORY,
-        json!({"pricing":matches!(action,Action::Pricing), "target":control, "scroll":matches!(action,Action::ScrollOnly)}),
+        json!({"pricing":matches!(action,Action::Pricing), "target":control, "scroll":scroll}),
+        !scroll,
     )?;
     if ok == true {
         Ok(())

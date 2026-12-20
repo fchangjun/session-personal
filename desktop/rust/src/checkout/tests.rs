@@ -152,6 +152,54 @@ fn offline_chrome_manual_checkout_all_plans_and_reuse() {
 }
 
 #[test]
+fn offline_chrome_card_input_stays_bound_when_clearing_moves_focus() {
+    if !crate::browser::installed() {
+        return;
+    }
+    let mut b = fixture();
+    let page = b.pages().unwrap().remove(0);
+    let frame = b.frames(&page).unwrap().remove(0);
+    b.evaluate(
+        &frame,
+        r#"(()=>{
+          document.body.innerHTML='<input autocomplete="cc-number" value="1"><input id="other">';
+          const number=document.querySelector('input');
+          number.oninput=()=>{ if (!number.value) document.querySelector('#other').focus(); };
+          return true;
+        })()"#,
+    )
+    .unwrap();
+    let fill = |browser: &mut Browser| {
+        field::Field::Number
+            .apply(
+                browser,
+                &page,
+                field::Input {
+                    value: "4242424242424242",
+                    country: "US",
+                    optional: false,
+                    verify: false,
+                },
+                Instant::now() + WAIT,
+            )
+            .unwrap()
+    };
+    assert!(fill(&mut b));
+    let values = "Array.from(document.querySelectorAll('input'),el=>el.value)";
+    assert_eq!(
+        b.evaluate(&frame, values).unwrap(),
+        json!(["4242424242424242", ""])
+    );
+    // Disable editing in the same isolated world used by the field probe.
+    b.evaluate(&frame, "(()=>{document.querySelector('input').value='';document.execCommand=()=>false;return true})()").unwrap();
+    assert!(fill(&mut b));
+    assert_eq!(
+        b.evaluate(&frame, values).unwrap(),
+        json!(["4242424242424242", ""])
+    );
+}
+
+#[test]
 fn offline_chrome_billing_and_card_readback_without_submission() {
     if !crate::browser::installed() {
         return;
@@ -310,5 +358,283 @@ fn offline_chrome_does_not_follow_a_second_form_after_input() {
         )
         .unwrap(),
         json!(["", "", ""])
+    );
+}
+
+#[test]
+fn offline_chrome_react_controlled_stripe_accordion_and_partial_address_expand() {
+    if !crate::browser::installed() {
+        return;
+    }
+    let mut b = fixture();
+    b.mock(
+        "https://chatgpt.com/?cta_tab=personal",
+        200,
+        "text/html",
+        r#"<!doctype html><div role="dialog">
+          <div><h3><span>Free</span></h3><button disabled>Your current plan</button></div>
+          <div data-testid="chatgpt-plus-pricing-modal-column-wrapper">
+            <h3><span>Plus</span><span>Popular</span></h3>
+            <button type="button" onclick="location='/checkout/session?plan=plus'">Subscribe to Plus</button>
+          </div>
+        </div>
+        <script>history.replaceState(null,'','/');</script>"#,
+    );
+    b.mock(
+        "https://js.stripe.com/payment",
+        200,
+        "text/html",
+        r#"<!doctype html><form>
+          <label class="accordion">
+            <input type="radio" name="pm" value="card" style="opacity:0;position:absolute;width:1px;height:1px"
+              onchange="document.getElementById('panel').hidden=false;this.checked=true">
+            <span role="button" data-testid="card-tab">Card <span>Visa Mastercard</span></span>
+          </label>
+          <div id="panel" hidden>
+            <input id="num" name="number" autocomplete="cc-number" value="">
+            <input id="exp" name="expiry" autocomplete="cc-exp" placeholder="MM / YY" value="">
+            <input id="cvc" name="cvc" autocomplete="cc-csc" value="">
+          </div>
+          <script>
+            for (const id of ['num','exp','cvc']) {
+              const el = document.getElementById(id);
+              let state = '';
+              el.addEventListener('input', e => {
+                if (e instanceof InputEvent) {
+                  const raw = el.value.replace(/\D/g, '');
+                  state = id === 'num' ? raw.replace(/(.{4})/g, '$1 ').trim()
+                    : id === 'exp' && raw.length >= 4 ? raw.slice(0,2) + ' / ' + raw.slice(2,4) : raw;
+                }
+                el.value = state;
+              });
+              el.addEventListener('blur', () => { el.value = state; });
+            }
+          </script>
+        </form>"#,
+    );
+    b.mock(
+        "https://js.stripe.com/address",
+        200,
+        "text/html",
+        r#"<!doctype html><form>
+          <input id="billingAddress-nameInput" name="name" autocomplete="billing name" value="">
+          <select id="billingAddress-countryInput" name="country" autocomplete="billing country">
+            <option value="PH">Philippines</option>
+            <option value="US">United States</option>
+          </select>
+          <input id="line1" name="addressLine1" autocomplete="billing address-line1" value="">
+          <button type="button" onclick="document.getElementById('rest').hidden=false;this.hidden=true">Enter address manually</button>
+          <div id="rest" hidden>
+            <input id="line2" name="addressLine2" autocomplete="billing address-line2" value="">
+            <input id="city" name="locality" autocomplete="billing address-level2" value="">
+            <select id="state" name="administrativeArea" autocomplete="billing address-level1"><option value="">Select</option></select>
+            <input id="zip" name="postalCode" autocomplete="billing postal-code" value="">
+          </div>
+          <script>
+            function controlled(el, onState) {
+              const proto = el.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+              const desc = Object.getOwnPropertyDescriptor(proto, 'value');
+              let state = desc.get.call(el), tracker = state;
+              Object.defineProperty(el, 'value', {
+                get() { return desc.get.call(this); },
+                set(v) { tracker = String(v); desc.set.call(this, v); }
+              });
+              const sync = () => {
+                const cur = desc.get.call(el);
+                if (cur !== tracker) { tracker = cur; state = cur; if (onState) onState(state); }
+                desc.set.call(el, state);
+              };
+              el.addEventListener('input', sync);
+              el.addEventListener('change', sync);
+              el.addEventListener('blur', () => desc.set.call(el, state));
+            }
+            const st = document.getElementById('state');
+            controlled(document.getElementById('billingAddress-countryInput'), c => {
+              st.innerHTML = c === 'US' ? '<option value="">State</option><option value="WA">Washington</option>' : '<option value="">Province</option>';
+            });
+            for (const id of ['billingAddress-nameInput','line1','line2','city','zip']) controlled(document.getElementById(id));
+          </script>
+        </form>"#,
+    );
+    b.mock(
+        "https://chatgpt.com/checkout/session?plan=plus",
+        200,
+        "text/html",
+        r#"<!doctype html><h1>ChatGPT Plus</h1>
+          <form onsubmit="event.preventDefault();document.body.dataset.submitted='yes'">
+            <label><input type="checkbox" id="consent">Agree<span role="button">Card</span></label>
+            <iframe src="https://js.stripe.com/payment#wait=false"></iframe>
+            <iframe src="https://js.stripe.com/address#wait=false"></iframe>
+            <button type="submit">Subscribe</button>
+          </form>"#,
+    );
+    let data = sample();
+    let result = prepare(&mut b, "plus", Some(&data), EMAIL).unwrap();
+    assert_eq!(
+        result,
+        json!({"status":"checkout_open","checkoutPlan":"plus"})
+    );
+    let page = b.pages().unwrap().remove(0);
+    let frames = b.frames(&page).unwrap();
+    let main = &frames[0];
+    let payment = frames
+        .iter()
+        .find(|f| f.url.starts_with("https://js.stripe.com/payment"))
+        .unwrap();
+    let address = frames
+        .iter()
+        .find(|f| f.url.starts_with("https://js.stripe.com/address"))
+        .unwrap();
+    assert_eq!(
+        b.evaluate(
+            payment,
+            "Array.from(document.querySelectorAll('#panel input'),e=>e.value)"
+        )
+        .unwrap(),
+        json!(["4242 4242 4242 4242", "03 / 32", "123"])
+    );
+    assert_eq!(
+        b.evaluate(
+            address,
+            "Array.from(document.querySelectorAll('input,select'),e=>e.value)"
+        )
+        .unwrap(),
+        json!([
+            "Fixture Example",
+            "US",
+            "12 Example Road",
+            "Unit 2",
+            "Seattle",
+            "WA",
+            "98101"
+        ])
+    );
+    assert_eq!(
+        b.evaluate(
+            main,
+            "document.querySelector('#consent').checked || !!document.body.dataset.submitted"
+        )
+        .unwrap(),
+        false
+    );
+}
+
+#[test]
+fn offline_chrome_same_url_pricing_retry_and_native_cdp_input_fallback() {
+    if !crate::browser::installed() {
+        return;
+    }
+    let mut b = fixture();
+    // First attempt sits on #pricing with no matching plan yet, leaving the tab on /?cta_tab=personal#pricing.
+    b.mock(
+        "https://chatgpt.com/?cta_tab=personal",
+        200,
+        "text/html",
+        "<div role='dialog'><h3>Free</h3></div>",
+    );
+    let page = b.pages().unwrap().remove(0);
+    b.navigate(&page, "https://chatgpt.com/?cta_tab=personal#pricing")
+        .unwrap();
+    // Now update the mock and verify choose() reloads the same #pricing document instead of no-oping,
+    // and that native CDP Input.insertText fills every field even if document.execCommand is disabled.
+    b.mock(
+        "https://chatgpt.com/?cta_tab=personal",
+        200,
+        "text/html",
+        PRICING,
+    );
+    b.mock(
+        "https://js.stripe.com/card",
+        200,
+        "text/html",
+        &format!("{CARD}<script>document.execCommand=()=>false;</script>"),
+    );
+    b.mock(
+        "https://chatgpt.com/checkout/session?plan=plus",
+        200,
+        "text/html",
+        &format!("{CHECKOUT}<script>document.execCommand=()=>false;</script>"),
+    );
+    let data = sample();
+    let result = prepare(&mut b, "plus", Some(&data), EMAIL).unwrap();
+    assert_eq!(
+        result,
+        json!({"status":"checkout_open","checkoutPlan":"plus"})
+    );
+}
+
+#[test]
+fn offline_chrome_only_resumes_the_checkout_opened_by_our_pricing_action() {
+    if !crate::browser::installed() {
+        return;
+    }
+    let mut b = fixture();
+    let source = b.pages().unwrap().remove(0);
+    let unrelated = "https://checkout.stripe.com/c/pay/unrelated";
+    b.mock(unrelated, 200, "text/html", HOSTED_CHECKOUT);
+    let other = b.new_page().unwrap();
+    b.navigate(&other, unrelated).unwrap();
+    let target = "https://chatgpt.com/checkout/session?plan=plus";
+    b.mock(
+        target,
+        200,
+        "text/html",
+        "<div id='challenge-running'>Verify</div>",
+    );
+    let err = prepare(&mut b, "plus", None, EMAIL).unwrap_err();
+    assert_eq!(err["code"], "VERIFICATION_REQUIRED");
+    assert_eq!(
+        b.checkout,
+        Some((source.id.clone(), target.into(), "plus".into()))
+    );
+    // Clearing the challenge in place must resume this document without
+    // reloading the mock challenge or switching to the other checkout.
+    let frame = b.frames(&source).unwrap().remove(0);
+    b.evaluate(&frame, "document.body.innerHTML='<h1>ChatGPT Plus</h1>'")
+        .unwrap();
+    prepare(&mut b, "plus", None, EMAIL).unwrap();
+    assert_eq!(b.evaluate(&frame, "location.href").unwrap(), target);
+    assert_eq!(page_by_id(&mut b, &other.id).unwrap().url, unrelated);
+}
+
+#[test]
+fn offline_chrome_challenge_pauses_and_resumes_without_reloading_verified_modal() {
+    if !crate::browser::installed() {
+        return;
+    }
+    let mut b = fixture();
+    b.mock(
+        "https://chatgpt.com/?cta_tab=personal",
+        200,
+        "text/html",
+        r#"<!doctype html><title>Just a moment...</title><div id="challenge-running">Verify</div>"#,
+    );
+    let data = sample();
+    let err = prepare(&mut b, "plus", Some(&data), EMAIL).unwrap_err();
+    assert_eq!(err["code"], "VERIFICATION_REQUIRED");
+
+    // Simulate user completing verification in-place in Chrome; poison network mock to 500
+    // to prove the subsequent retry reuses the already-verified modal WITHOUT reloading!
+    let page = b.pages().unwrap().remove(0);
+    let main = b.frames(&page).unwrap().remove(0);
+    b.evaluate(
+        &main,
+        &format!(
+            "(() => {{ document.title = 'ChatGPT'; document.body.innerHTML = {}; window.__kept = true; }})()",
+            json!(PRICING)
+        ),
+    )
+    .unwrap();
+    // Re-bind inline radio script since innerHTML assignment doesn't execute <script> tags.
+    b.mock(
+        "https://chatgpt.com/?cta_tab=personal",
+        500,
+        "text/html",
+        "must not reload verified pricing modal",
+    );
+    let result = prepare(&mut b, "plus", Some(&data), EMAIL).unwrap();
+    assert_eq!(
+        result,
+        json!({"status":"checkout_open","checkoutPlan":"plus"})
     );
 }

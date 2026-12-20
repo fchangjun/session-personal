@@ -244,7 +244,15 @@ impl Session {
         let account = self.account.as_ref().ok_or_else(changed)?;
         let email = account["email"].as_str().ok_or_else(changed)?;
         let browser = self.browser.as_mut().ok_or_else(closed)?;
-        let current = identity(&browser.verify().map_err(|_| changed())?).ok_or_else(changed)?;
+        let verified = match browser.verify() {
+            Ok(v) => v,
+            Err(e) if e["code"] == "BROWSER_CLOSED" || e["code"] == "CANCELLED" => return Err(e),
+            Err(_) => return Ok(json!({"status":"awaiting_verification","active":true})),
+        };
+        if verified["kind"] == "attention" {
+            return Ok(json!({"status":"awaiting_verification","active":true}));
+        }
+        let current = identity(&verified).ok_or_else(changed)?;
         if !current["email"]
             .as_str()
             .is_some_and(|e| e.eq_ignore_ascii_case(email))
@@ -266,6 +274,9 @@ impl Session {
                     "checkout_open"
                 };
                 Ok(json!({"status":status,"account":account,"checkoutPlan":plan,"active":true}))
+            }
+            Err(e) if e["code"] == "VERIFICATION_REQUIRED" => {
+                Ok(json!({"status":"awaiting_verification","active":true}))
             }
             Err(e)
                 if matches!(
@@ -427,7 +438,7 @@ impl Worker for Service {
                 self.run("checking_account", |s, c| s.login(None, c))
             }
             "focus" => s.browser.as_mut().ok_or_else(closed)?.focus(),
-            "legacy" | "previous" | "matchingCards" | "fill" => {
+            "legacy" | "previous" | "matchingCards" | "fill" | "revealCard" => {
                 if !matches!(
                     self.state["status"].as_str(),
                     Some(
@@ -439,7 +450,7 @@ impl Worker for Service {
                 }
                 let a = s.account.as_ref().ok_or_else(changed)?;
                 let email = a["email"].as_str().ok_or_else(changed)?;
-                if op != "fill" {
+                if matches!(op, "legacy" | "previous" | "matchingCards") {
                     return cards::list(op, email);
                 }
                 if !matches!(
@@ -447,6 +458,20 @@ impl Worker for Service {
                     Some("authenticated" | "checkout_attention")
                 ) {
                     return Err(busy());
+                }
+                if op == "revealCard" {
+                    // Validate the live session locally. A reveal must not
+                    // navigate, post card data, or put a number into poll().
+                    if !data["email"]
+                        .as_str()
+                        .is_some_and(|e| e.eq_ignore_ascii_case(email))
+                    {
+                        return Err(changed());
+                    }
+                    return match data.get("legacy") {
+                        Some(shown) => cards::legacy_number(shown, email),
+                        None => Ok(json!(true)),
+                    };
                 }
                 let plan = data["plan"]
                     .as_str()
@@ -550,6 +575,9 @@ mod tests {
             .is_err());
         assert!(service.ask("legacy", json!({})).is_err());
         assert!(service
+            .ask("revealCard", json!({"email":"lin@example.test"}))
+            .is_err());
+        assert!(service
             .ask("login", json!({"token":"invalid token"}))
             .is_err());
         assert!(service.task.is_none());
@@ -581,6 +609,16 @@ mod tests {
             .login(Some("fixture".into()), service.cancel.clone())
             .unwrap();
         assert_eq!(service.state["status"], "authenticated");
+        assert!(service
+            .ask("revealCard", json!({"email":"other@example.test"}))
+            .is_err());
+        assert_eq!(
+            service
+                .ask("revealCard", json!({"email":"lin@example.test"}))
+                .unwrap(),
+            true
+        );
+        assert_eq!(service.poll().unwrap()["status"], "authenticated");
         service.session.browser.as_mut().unwrap().mock(
             endpoint,
             200,

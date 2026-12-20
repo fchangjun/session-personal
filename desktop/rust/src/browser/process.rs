@@ -152,7 +152,6 @@ pub(super) fn spawn(
         "--disable-popup-blocking",
         "--password-store=basic",
         "--use-mock-keychain",
-        "--disable-quic",
         "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
     ])
     .arg(format!("--window-size={width},{height}"))
@@ -172,7 +171,8 @@ pub(super) fn spawn(
         {
             return Err(io::ErrorKind::InvalidInput.into());
         }
-        cmd.arg(format!("--proxy-server={url}"))
+        cmd.arg("--disable-quic")
+            .arg(format!("--proxy-server={url}"))
             .arg("--proxy-bypass-list=<-loopback>");
     }
     #[cfg(test)]

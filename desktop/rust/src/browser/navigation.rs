@@ -65,6 +65,11 @@ impl Browser {
         let session_id = self.attach(&page.id)?;
         let session = Some(session_id.as_str());
         let deadline = Instant::now() + timeout;
+        let tree = self.until(session, "Page.getFrameTree", json!({}), deadline)?;
+        let frame_id = tree["frameTree"]["frame"]["id"]
+            .as_str()
+            .unwrap_or(&page.id)
+            .to_owned();
         self.until(session, "Page.enable", json!({}), deadline)?;
         self.until(
             session,
@@ -75,7 +80,7 @@ impl Browser {
         self.until(session, "Network.enable", json!({}), deadline)?;
         self.navigation = Some(Navigation {
             session: session_id.clone(),
-            frame: page.id.clone(),
+            frame: frame_id,
             ..Navigation::default()
         });
         let result = (|| {
@@ -126,6 +131,58 @@ impl Browser {
     }
     pub fn navigate(&mut self, page: &Page, url: &str) -> Reply {
         let nav = self.load_page(page, url, Duration::from_secs(45))?;
+        if nav.challenged {
+            return Err(issue(
+                "VERIFICATION_REQUIRED",
+                "请在 Chrome 完成网站验证，然后重新检查登录。",
+            ));
+        }
+        Ok(json!({"status":nav.status}))
+    }
+    pub fn reload(&mut self, page: &Page) -> Reply {
+        let session_id = self.attach(&page.id)?;
+        let session = Some(session_id.as_str());
+        let deadline = Instant::now() + Duration::from_secs(45);
+        let tree = self.until(session, "Page.getFrameTree", json!({}), deadline)?;
+        let frame_id = tree["frameTree"]["frame"]["id"]
+            .as_str()
+            .unwrap_or(&page.id)
+            .to_owned();
+        self.until(session, "Page.enable", json!({}), deadline)?;
+        self.until(
+            session,
+            "Page.setLifecycleEventsEnabled",
+            json!({"enabled":true}),
+            deadline,
+        )?;
+        self.until(session, "Network.enable", json!({}), deadline)?;
+        self.navigation = Some(Navigation {
+            session: session_id.clone(),
+            frame: frame_id,
+            ..Navigation::default()
+        });
+        let result = (|| {
+            self.until(session, "Page.reload", json!({}), deadline)?;
+            let mut expected = None;
+            loop {
+                let nav = self.navigation.as_ref().ok_or_else(interrupted)?;
+                if !nav.loader.is_empty() {
+                    let loader = expected.get_or_insert_with(|| nav.loader.clone());
+                    if &nav.loader != loader {
+                        return Err(interrupted());
+                    }
+                    if nav.ready.as_deref() == Some(loader.as_str()) {
+                        break;
+                    }
+                }
+                self.receive(deadline)?;
+            }
+            Ok(())
+        })();
+        let nav = self.navigation.take().ok_or_else(interrupted)?;
+        let _ = self.cdp(session, "Network.disable", json!({}));
+        let _ = self.cdp(session, "Page.disable", json!({}));
+        result?;
         if nav.challenged {
             return Err(issue(
                 "VERIFICATION_REQUIRED",

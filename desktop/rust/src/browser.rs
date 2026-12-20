@@ -74,7 +74,6 @@ pub struct Browser {
     cancel: Arc<AtomicBool>,
     next_id: u64,
     sessions: HashMap<String, String>,
-    contexts: HashMap<(String, u64), String>,
     navigation: Option<navigation::Navigation>,
     pub checkout: Option<(String, String, String)>,
     #[cfg(test)]
@@ -121,7 +120,6 @@ impl Browser {
             cancel,
             next_id: 0,
             sessions: HashMap::new(),
-            contexts: HashMap::new(),
             navigation: None,
             checkout: None,
             #[cfg(test)]
@@ -208,20 +206,6 @@ impl Browser {
             "Target.detachedFromTarget" => {
                 if let Some(id) = params["sessionId"].as_str() {
                     self.sessions.retain(|_, s| s != id);
-                    self.contexts.retain(|(s, _), _| s != id);
-                }
-            }
-            "Runtime.executionContextsCleared" => self.contexts.retain(|(s, _), _| s != session),
-            "Runtime.executionContextDestroyed" => {
-                if let Some(id) = params["executionContextId"].as_u64() {
-                    self.contexts.remove(&(session.to_owned(), id));
-                }
-            }
-            "Runtime.executionContextCreated" if params["context"]["name"] == WORLD => {
-                let ctx = &params["context"];
-                if let (Some(id), Some(unique)) = (ctx["id"].as_u64(), ctx["uniqueId"].as_str()) {
-                    self.contexts
-                        .insert((session.to_owned(), id), unique.to_owned());
                 }
             }
             #[cfg(test)]
@@ -345,7 +329,6 @@ impl Browser {
             .as_str()
             .ok_or_else(interrupted)?
             .to_owned();
-        self.cdp(Some(&session), "Runtime.enable", json!({}))?;
         #[cfg(test)]
         if !self.fixtures.is_empty() {
             self.cdp(Some(&session), "Fetch.enable", json!({}))?;
@@ -358,16 +341,24 @@ impl Browser {
         let mut response = self.cdp(Some(&session), "Page.getFrameTree", json!({}))?;
         Ok((session, response["frameTree"].take()))
     }
+    #[cfg(test)]
     pub fn frames(&mut self, page: &Page) -> Result<Vec<Frame>, Value> {
+        self.frames_matching(page, |_| true)
+    }
+    pub fn frames_matching(
+        &mut self,
+        page: &Page,
+        allow: impl Fn(&str) -> bool,
+    ) -> Result<Vec<Frame>, Value> {
         let (session, tree) = self.tree(&page.id)?;
         let mut frames = vec![];
         add_tree(&mut frames, &session, &tree, &[])?;
         // Site isolation places third-party fields in separate renderer
-        // targets. Only include the ones linked by parentId to this page.
+        // targets. Only attach to allowed origins linked by parentId.
         let mut candidates: Vec<_> = self
             .targets()?
             .into_iter()
-            .filter(|t| t["type"] == "iframe")
+            .filter(|t| t["type"] == "iframe" && t["url"].as_str().is_some_and(&allow))
             .filter_map(|t| self.tree(t["targetId"].as_str()?).ok())
             .collect();
         loop {
@@ -392,6 +383,14 @@ impl Browser {
         frame_info(&session, &tree["frame"], &[])
     }
     pub fn evaluate(&mut self, frame: &Frame, expression: &str) -> Reply {
+        self.evaluate_with_gesture(frame, expression, false)
+    }
+    pub fn evaluate_with_gesture(
+        &mut self,
+        frame: &Frame,
+        expression: &str,
+        user_gesture: bool,
+    ) -> Reply {
         let session = Some(frame.session.as_str());
         let world = self.cdp(
             session,
@@ -401,11 +400,6 @@ impl Browser {
         let id = world["executionContextId"]
             .as_u64()
             .ok_or_else(interrupted)?;
-        let unique = self
-            .contexts
-            .get(&(frame.session.clone(), id))
-            .ok_or_else(interrupted)?
-            .clone();
         // The checks are intentionally separate. A loader can change without
         // a URL change; a history change can occur without a new loader.
         let tree = self.cdp(session, "Page.getFrameTree", json!({}))?;
@@ -420,13 +414,38 @@ impl Browser {
         let mut result = self.cdp(
             session,
             "Runtime.evaluate",
-            json!({"uniqueContextId":unique,"expression":expression,
-            "returnByValue":true,"awaitPromise":true,"timeout":16500,"silent":true}),
+            json!({"contextId":id,"expression":expression,
+            "userGesture":user_gesture,"returnByValue":true,"awaitPromise":true,"timeout":16500,"silent":true}),
         )?;
         if result.get("exceptionDetails").is_some() {
             return Err(interrupted());
         }
         Ok(result["result"]["value"].take())
+    }
+    pub fn replace_focused_text(&mut self, frame: &Frame, text: &str) -> Reply {
+        let session = Some(frame.session.as_str());
+        let tree = self.cdp(session, "Page.getFrameTree", json!({}))?;
+        if !same_document(&tree["frameTree"], frame) {
+            return Err(interrupted());
+        }
+        // The caller has selected the previous value. A separate deletion
+        // could move focus before the replacement reaches the form.
+        if text.is_empty() {
+            for kind in ["keyDown", "keyUp"] {
+                self.cdp(
+                    session,
+                    "Input.dispatchKeyEvent",
+                    json!({"type":kind,"key":"Backspace","code":"Backspace","windowsVirtualKeyCode":8}),
+                )?;
+            }
+        } else {
+            self.cdp(session, "Input.insertText", json!({"text":text}))?;
+        }
+        let after = self.cdp(session, "Page.getFrameTree", json!({}))?;
+        if !same_document(&after["frameTree"], frame) {
+            return Err(interrupted());
+        }
+        Ok(json!(true))
     }
 }
 

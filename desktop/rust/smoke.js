@@ -11,6 +11,17 @@ document.addEventListener('DOMContentLoaded',async () => {
     if ($(id).value !== value) throw Error('missing option');
     $(id).dispatchEvent(new Event('change',{bubbles:true}));
   };
+  const pasteCard = text => {
+    const event = new Event('paste',{bubbles:true,cancelable:true});
+    Object.defineProperty(event,'clipboardData',{value:{getData:() => text}});
+    if ($('cardNumber').dispatchEvent(event)) throw Error('paste not handled');
+  };
+  const needs = (field, message) => {
+    if ($('next').disabled || !$('messageText').textContent.includes(message)) throw Error('no guidance');
+    $('next').click();
+    if (document.activeElement !== $(field) || $(field).getAttribute('aria-invalid') !== 'true' ||
+        $('next').disabled || $('message').className !== 'error') throw Error('focus');
+  };
   const ready = async (name, test) => {
     stage = name;
     for (let i=0;i<120;i++) {
@@ -18,6 +29,25 @@ document.addEventListener('DOMContentLoaded',async () => {
       await new Promise(resolve => setTimeout(resolve,60));
     }
     throw Error('timeout');
+  };
+  const addressMatches = (state,city,zip) => {
+    if ($('country').value !== 'US' || $('usFields').hidden || !$('manualLocation').hidden ||
+        !$('manualPostalCode').hidden || $('addressSummary') || $('editAddress')) throw Error('address mode');
+    for (const [id, menu, expected] of [['region','usRegion',state],['city','usCity',city],['postalCode','usPostalCode',zip]]) {
+      if ($(id).value !== expected || $(menu).value !== expected || $(menu).disabled) throw Error('address value');
+    }
+  };
+  const checkSavedNumber = async (name,number) => {
+    if ($('savedCard').hidden || $('cardEye').disabled || !$('cardNumber').hidden || $('cardNumber').value ||
+        !$('cardName').textContent.includes('••••') || !$('cardName').textContent.endsWith(number.slice(-4)) ||
+        $('expiry').value !== '12/35' || !$('expiry').readOnly || $('nameField').hidden) throw Error('saved fields');
+    $('cardEye').click();
+    await ready(name,() => $('cardEye').getAttribute('aria-pressed') === 'true');
+    if ($('cardName').textContent !== number || $('cardNumber').value || $('cvc').value) throw Error('revealed');
+    if ($('cardName').getBoundingClientRect().right > $('cardEye').getBoundingClientRect().left ||
+        $('cardEye').offsetWidth < 24 || $('cvcEye').offsetWidth < 24) throw Error('eye overlap');
+    $('cardEye').click();
+    if ($('cardName').textContent === number || !$('cardName').textContent.includes('••••')) throw Error('masked');
   };
   const checkWidth = () => {
     for (const item of [$('content'),$('networkModes'),$('payment'),$('sheetContent'),$('sheet')]) {
@@ -90,11 +120,33 @@ document.addEventListener('DOMContentLoaded',async () => {
     stage = 'empty card picker and US address';
     $('chooseCard').click();
     if (!$('sheetContent').textContent.includes('暂无已存卡片') || $('sheetContent').querySelector('.chosen')) throw Error();
-    $('dismiss').click();
+    [...$('sheetContent').querySelectorAll('button')].find(el => el.textContent.includes('读取旧版')).click();
+    await ready('load legacy card',() => $('sheetContent').textContent.includes('Legacy Holder'));
+    [...$('sheetContent').querySelectorAll('.picker')].find(el => el.textContent.includes('Legacy Holder')).click();
+    addressMatches('NH','Nashua','03060');
+    if ($('line1').value !== '24 Example Road' || $('rememberCard').checked) throw Error();
+    await checkSavedNumber('legacy number','4111 1111 1111 1111');
+    $('cardEye').click();
+    $('chooseCard').click();
+    [...$('sheetContent').querySelectorAll('.picker')].find(el => el.textContent.includes('使用新卡')).click();
+    await new Promise(resolve => setTimeout(resolve,100));
+    if ($('cardName').textContent || !$('cardEye').disabled || !$('cvcEye').disabled || $('expiry').readOnly ||
+        $('cardNumber').type !== 'password' || $('cvc').type !== 'password') throw Error('old card leak');
     if ($('rememberCard').disabled || $('rememberCard').checked || $('cardNumber').value || $('cvc').value ||
-        $('addressPreset').options.length !== 2) throw Error();
+        $('addressPreset') || $('rawCard') || $('parseCard')) throw Error();
+    needs('cardNumber','卡号');
     input('cardNumber','4242 4242 4242 4242'); input('expiry','12/35');
     input('name','Test Holder'); input('cvc','321');
+    stage = 'new card visibility';
+    $('cardEye').click();
+    if ($('cardNumber').type !== 'text' || $('cvc').type !== 'password') throw Error();
+    $('cvcEye').click();
+    if ($('cvc').type !== 'text') throw Error();
+    window.sessionBlurred();
+    if ($('cardNumber').type !== 'password' || $('cvc').type !== 'password' ||
+        $('cardNumber').value !== '4242 4242 4242 4242' || $('cvc').value !== '321') throw Error();
+    $('cardEye').click(); $('cardEye').click();
+    if ($('cardNumber').type !== 'password') throw Error();
     stage = 'reference addresses';
     $('references').click();
     for (const region of ['DE','MT','NH','OR']) {
@@ -104,24 +156,44 @@ document.addEventListener('DOMContentLoaded',async () => {
     }
     select('referenceCity','Portland');
     $('sheetContent').querySelector('.picker').click();
-    if ($('region').value !== 'OR' || $('name').value !== 'Test Holder' || $('postalCode').value !== '97204' ||
-        $('line1').value !== '1221 Southwest 4th Avenue' || !$('next').disabled || !$('usFields').hidden || $('rememberCard').checked) throw Error();
+    addressMatches('OR','Portland','97204');
+    if ($('name').value !== 'Test Holder' ||
+        $('line1').value !== '1221 Southwest 4th Avenue' || $('referenceHint').hidden ||
+        $('rememberCard').checked || $('nextText').textContent !== '修改街道地址') throw Error();
+    needs('line1','发卡行');
     checkWidth();
     input('line1','10 Example Way');
-    if ($('next').disabled || $('city').value !== 'Portland') throw Error();
+    if ($('next').disabled || $('city').value !== 'Portland' || !$('referenceHint').hidden ||
+        $('line1').hasAttribute('aria-invalid') || $('nextText').textContent !== '前往订阅') throw Error();
     $('references').click();
     select('referenceState','NH'); select('referenceCity','Nashua');
     $('sheetContent').querySelector('.picker').click();
-    if ($('postalCode').value !== '03060' || $('region').value !== 'NH' || $('city').value !== 'Nashua') throw Error();
+    addressMatches('NH','Nashua','03060');
+    input('line1','10 Example Way');
+    const alternateZip = [...$('usPostalCode').options].find(o => o.value && o.value !== '03060').value;
+    select('usPostalCode',alternateZip);
+    addressMatches('NH','Nashua',alternateZip);
+    if ($('line1').value !== '10 Example Way') throw Error('street reset');
+    select('usRegion','OR');
+    if ($('city').value || $('postalCode').value || $('line1').value || !$('usPostalCode').disabled) throw Error();
     stage = 'US city selection';
-    select('addressPreset','us');
+    $('toggleRegion').click();
+    if (!$('usFields').hidden || $('manualLocation').hidden) throw Error();
+    input('region','WA'); input('city','Sample City'); input('postalCode','99887');
+    $('toggleRegion').click();
+    addressMatches('WA','Sample City','99887');
+    select('country','CA'); select('country','US');
     if ($('country').value !== 'US' || $('usFields').hidden || $('city').value || $('line1').value) throw Error();
+    needs('usRegion','州');
     select('usRegion','OR');
     if ($('usCity').value || !$('usPostalCode').disabled || $('postalCode').value || $('line1').value) throw Error();
+    needs('usCity','城市');
     select('usCity','Astoria');
     if ($('usPostalCode').value !== '97103' || $('postalCode').value !== '97103') throw Error();
-    if (!$('next').disabled) throw Error();
-    select('usRegion','NH'); select('usCity','Nashua'); select('usPostalCode','03060');
+    needs('line1','街道');
+    select('usRegion','NH'); select('usCity','Nashua');
+    needs('usPostalCode','邮编');
+    select('usPostalCode','03060');
     input('line1','16 Example Road');
     if ($('postalCode').value !== '03060' || $('name').value !== 'Test Holder' || $('line2').value) throw Error();
     if ($('next').disabled || $('nextText').textContent !== '前往订阅') throw Error();
@@ -137,10 +209,22 @@ document.addEventListener('DOMContentLoaded',async () => {
     [...$('sheetContent').querySelectorAll('.picker')].find(el => el.textContent.includes('使用新卡')).click();
     if ($('cvc').disabled || $('cvc').value || $('name').value || $('line1').value || $('rememberCard').disabled) throw Error();
     stage = 'new card';
-    input('rawCard','4242 4242 4242 4242 12/2035 123');
-    $('parseCard').click();
-    if ($('expiry').value !== '12/35' || $('cvc').value !== '123' || $('rawCard').value) throw Error();
-    input('name','Sample User'); input('city','Sample City'); input('line1','12 Sample Lane');
+    pasteCard('4242 4242 4242 4242 12/2035 123');
+    if ($('expiry').value !== '12/35' || $('cvc').value !== '123' || $('cardNumber').value !== '4242 4242 4242 4242') throw Error();
+    pasteCard('4242424242424242 12/35 456 4111111111111111');
+    if ($('expiry').value !== '12/35' || $('cvc').value !== '123' || !$('messageText').textContent.includes('已保留')) throw Error();
+    input('name','Previous Cardholder');
+    pasteCard('4111111111111111 10/2034 123 Main Street');
+    if ($('expiry').value !== '10/34' || $('cvc').value || $('name').value) throw Error();
+    pasteCard('4242424242424242|1235|012');
+    if ($('expiry').value !== '12/35' || $('cvc').value !== '012') throw Error();
+    pasteCard('卡号：4242424242424242\n有效期：12/35\n安全码：123\n持卡人：测试用户');
+    if ($('name').value !== '测试用户' || $('cvc').value !== '123') throw Error();
+    pasteCard('4242424242424242');
+    if ($('name').value !== '测试用户' || $('expiry').value !== '12/35' || $('cvc').value !== '123') throw Error();
+    input('name','Sample User');
+    select('country','US'); select('usRegion','NH'); select('usCity','Nashua'); select('usPostalCode','03060');
+    input('line1','12 Sample Lane');
     $('rememberCard').click();
     $('next').click();
     await ready('checkout',() => $('nextText').textContent === '返回浏览器');
@@ -150,19 +234,57 @@ document.addEventListener('DOMContentLoaded',async () => {
     await ready('reset',() => !$('identity').hidden && !$('token').disabled);
     await login();
     stage = 'reused';
-    if ($('savedCard').hidden || $('cvc').value || !$('next').disabled || !$('addressSummary').textContent.includes('Sample City')) throw Error();
+    addressMatches('NH','Nashua','03060');
+    await checkSavedNumber('saved number','4242 4242 4242 4242');
+    if (innerWidth <= 800) {
+      input('cvc','456');
+      $('cvcEye').click(); $('cardEye').click();
+      await ready('timed reveal',() => $('cardEye').getAttribute('aria-pressed') === 'true');
+      await new Promise(resolve => setTimeout(resolve,15300));
+      if ($('cardEye').getAttribute('aria-pressed') !== 'false' || $('cvc').type !== 'password' ||
+          $('cardName').textContent.includes('4242 4242') || $('cvc').value !== '456') throw Error('timed hide');
+      input('cvc','');
+    }
+    $('cardEye').click();
+    await ready('remask on blur',() => $('cardEye').getAttribute('aria-pressed') === 'true');
+    window.dispatchEvent(new Event('blur'));
+    if ($('cardName').textContent.includes('4242 4242') || $('cardEye').getAttribute('aria-pressed') !== 'false') throw Error();
+    needs('cvc','安全码');
     if (!$('cardUsage').textContent.includes('曾预填 · Plus') || $('name').value !== 'Sample User') throw Error();
     $('chooseCard').click();
-    if (!$('sheetContent').querySelector('.picker.chosen').textContent.includes('Sample City')) throw Error();
+    if (!$('sheetContent').querySelector('.picker.chosen').textContent.includes('Nashua')) throw Error();
     $('dismiss').click();
+    $('references').click();
+    select('referenceState','OR'); select('referenceCity','Portland');
+    $('sheetContent').querySelector('.picker').click();
+    addressMatches('OR','Portland','97204');
+    if ($('referenceHint').hidden || $('name').value !== 'Sample User' || $('rememberCard').checked) throw Error();
+    input('cvc','999');
     $('history').click();
     await ready('account history',() => $('sheet').open && $('sheetContent').querySelector('.export'));
-    if (!$('sheetContent').textContent.includes('Sample City') || $('sheetContent').textContent.includes('42424242')) throw Error();
+    if (!$('sheetContent').textContent.includes('Nashua') || $('sheetContent').textContent.includes('42424242')) throw Error();
     $('sheetContent').querySelector('.export').click();
     await ready('JSON export',() => $('sheetContent').textContent.includes('已导出 1 组资料'));
-    $('dismiss').click();
+    stage = 'reuse history and retry';
+    $('sheetContent').querySelector('.reuse').click();
+    addressMatches('NH','Nashua','03060');
+    if ($('sheet').open || $('cvc').value || $('line1').value !== '12 Sample Lane' || $('name').value !== 'Sample User' ||
+        $('savedCard').hidden || !$('referenceHint').hidden) throw Error();
+    input('cvc','111');
+    $('next').click();
+    await ready('partial prefill',() => $('messageText').textContent.includes('模拟部分预填'));
+    if ($('cvc').value || $('nextText').textContent !== '填写安全码') throw Error();
+    needs('cvc','安全码');
+    $('references').click();
+    $('sheetContent').querySelector('.picker').click();
+    needs('line1','发卡行');
+    input('line1','18 Sample Road');
+    needs('cvc','安全码');
     input('cvc','456');
-    if ($('next').disabled) throw Error();
+    if ($('next').disabled || $('nextText').textContent !== '重新预填') throw Error();
+    $('next').click();
+    await ready('retry',() => $('nextText').textContent === '返回浏览器' && !$('next').disabled);
+    if ($('cvc').value || !$('references').disabled || !$('cardEye').disabled || !$('cvcEye').disabled) throw Error();
     finish(true);
   } catch { finish(false); }
 });

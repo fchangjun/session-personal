@@ -22,15 +22,16 @@ fn new_card(c: &Control) -> bool {
         return false;
     }
     let card = pattern!(
-        r"(?i)^(?:(?:(?:New|Add(?: new)?|Use(?: a)? new)\s+)?(?:Card|Credit card|Credit or debit card|Debit or credit card)(?:\s+payment)?|(?:使用|添加|新增|新)?(?:银行卡|信用卡|信用卡或借记卡|借记卡或信用卡|信用卡/借记卡|借记卡/信用卡)(?:付款|支付)?)$"
+        r"(?i)^(?:(?:(?:New|Add(?: new)?|Use(?: a)? new)\s+)?(?:Card|Credit card|Credit or debit card|Debit or credit card)(?:\s+payment)?|(?:使用|添加|新增|新)?(?:银行卡|信用卡|信用卡或借记卡|借记卡或信用卡|信用卡/借记卡|借记卡/信用卡)(?:付款|支付)?)(?:\s+(?:Visa|Mastercard|Amex|American Express|Discover|JCB|UnionPay|银联)(?:[\s,/]+(?:Visa|Mastercard|Amex|American Express|Discover|JCB|UnionPay|银联|\+\d+))*)*$"
     );
+    let tagged = c.tag.split_whitespace().any(|s| {
+        matches!(
+            s.to_ascii_lowercase().as_str(),
+            "card" | "card-tab" | "card-tab-button" | "new-card" | "new_card"
+        )
+    });
     (card.is_match(&c.label) && (c.text.is_empty() || card.is_match(&c.text)))
-        || (c.choice
-            && c.text.is_empty()
-            && c.label.is_empty()
-            && c.tag
-                .split_whitespace()
-                .any(|s| matches!(s, "card" | "card-tab" | "new-card" | "new_card")))
+        || (tagged && (c.choice || c.button))
 }
 fn verify_headings(snapshot: &Snapshot, plan: &str) -> Result<()> {
     for h in &snapshot.headings {
@@ -88,12 +89,18 @@ fn payment_probe(browser: &mut Browser, page: &Page, plan: &str) -> Result<Payme
     if !saved_selected && Number.find(browser, &frames)?.is_some() {
         return Ok(Payment::Ready);
     }
-    if alternatives.len() > 1 {
+    let safe_count = alternatives.iter().filter(|(_, c)| c.safe).count();
+    if safe_count > 1 || (safe_count == 0 && alternatives.len() > 1) {
         return Err(attention(
             "发现多个银行卡付款入口，请在官网选择要填写的新卡表单。",
         ));
     }
-    if let Some((frame, control)) = alternatives.pop() {
+    if let Some((frame, control)) = alternatives
+        .iter()
+        .position(|(_, c)| c.safe)
+        .map(|i| alternatives.swap_remove(i))
+        .or_else(|| alternatives.pop())
+    {
         if !control.safe {
             return Err(attention("请在官方结账页选择银行卡付款方式。"));
         }
@@ -108,10 +115,11 @@ fn choose_payment(browser: &mut Browser, page: &mut Page, plan: &str) -> Result<
     let mut clicks = 0;
     while Instant::now() < end {
         before_input(browser, page, plan)?;
+        check_challenge(browser, page)?;
         match payment_probe(browser, page, plan) {
             // During hosted redirects Chrome replaces the renderer before it
             // publishes its new target URL. Retry only the read-only probe.
-            Err(e) if e == changed() || e["code"] == "VERIFICATION_FAILED" => (),
+            Err(e) if transient(&e) => (),
             Err(e) => return Err(e),
             Ok(Payment::Ready) => return Ok(()),
             Ok(Payment::Reveal(target))
@@ -136,41 +144,55 @@ fn wait_for(browser: &mut Browser, page: &Page, keys: &[Field], manual: bool) ->
     let deadline = Instant::now() + WAIT;
     let mut expand = manual;
     while Instant::now() < deadline {
-        let frames = inspect(browser, page)?;
-        for &field in keys {
-            if field.find(browser, &frames)?.is_some() {
-                return Ok(field);
-            }
+        if page_by_id(browser, &page.id)?.url != page.url {
+            return Err(changed());
         }
-        if expand {
-            let mut entries = vec![];
-            for f in &frames {
-                let snapshot = dom::snapshot(browser, f, false)?;
-                for c in snapshot.controls {
-                    let valid = pattern!(
-                        r"(?i)^(?:Enter (?:the |your )?(?:billing )?address manually|手动(?:输入|填写)(?:账单)?地址)$"
-                    );
-                    if c.button
-                        && c.enabled
-                        && valid.is_match(&c.label)
-                        && (c.text.is_empty() || valid.is_match(&c.text))
-                    {
-                        entries.push((f, c));
+        check_challenge(browser, page)?;
+        let step = (|| -> Result<Option<(Field, bool)>> {
+            let frames = inspect(browser, page)?;
+            for &field in keys {
+                if field.find(browser, &frames)?.is_some() {
+                    return Ok(Some((field, false)));
+                }
+            }
+            if expand {
+                let mut entries = vec![];
+                for f in &frames {
+                    let snapshot = dom::snapshot(browser, f, false)?;
+                    for c in snapshot.controls {
+                        let valid = pattern!(
+                            r"(?i)^(?:Enter (?:the |your )?(?:billing )?address manually|手动(?:输入|填写)(?:账单)?地址)$"
+                        );
+                        if c.button
+                            && c.enabled
+                            && valid.is_match(&c.label)
+                            && (c.text.is_empty() || valid.is_match(&c.text))
+                        {
+                            entries.push((f, c));
+                        }
                     }
                 }
-            }
-            if entries.len() > 1 {
-                return Err(attention("发现多个手动填写地址入口，请在官网核对。"));
-            }
-            if let Some((f, c)) = entries.pop() {
-                if !c.safe {
-                    return Err(attention("请在官方结账页手动展开账单地址。"));
+                if entries.len() > 1 {
+                    return Err(attention("发现多个手动填写地址入口，请在官网核对。"));
                 }
-                if c.expanded.as_deref() != Some("true") {
-                    dom::activate(browser, f, &c, dom::Action::RevealForm)?;
+                if let Some((f, c)) = entries.pop() {
+                    if !c.safe {
+                        return Err(attention("请在官方结账页手动展开账单地址。"));
+                    }
+                    if c.expanded.as_deref() != Some("true") {
+                        dom::activate(browser, f, &c, dom::Action::RevealForm)?;
+                    }
+                    return Ok(Some((keys[0], true)));
                 }
-                expand = false;
             }
+            Ok(None)
+        })();
+        match step {
+            Ok(Some((_, true))) => expand = false,
+            Ok(Some((field, false))) => return Ok(field),
+            Ok(None) => {}
+            Err(e) if transient(&e) => {}
+            Err(e) => return Err(e),
         }
         sleep(POLL);
     }
@@ -186,15 +208,34 @@ fn wait_for(browser: &mut Browser, page: &Page, keys: &[Field], manual: bool) ->
 fn review(browser: &mut Browser, page: &Page, plan: &str, final_read: bool) -> Result<()> {
     let deadline = Instant::now() + WAIT;
     loop {
-        let frames = inspect(browser, page)?;
-        let mut actions = vec![];
-        let mut invalid = false;
-        for f in &frames {
-            let s = dom::snapshot(browser, f, false)?;
-            verify_headings(&s, plan)?;
-            invalid |= s.invalid;
-            actions.extend(s.controls.into_iter().filter(confirmation).map(|c| (f, c)));
+        if page_by_id(browser, &page.id)?.url != page.url {
+            return Err(changed());
         }
+        let probe = (|| -> Result<(Vec<(Frame, Control)>, bool)> {
+            let frames = inspect(browser, page)?;
+            let mut actions = vec![];
+            let mut invalid = false;
+            for f in &frames {
+                let s = dom::snapshot(browser, f, false)?;
+                verify_headings(&s, plan)?;
+                invalid |= s.invalid;
+                actions.extend(
+                    s.controls
+                        .into_iter()
+                        .filter(confirmation)
+                        .map(|c| (f.clone(), c)),
+                );
+            }
+            Ok((actions, invalid))
+        })();
+        let (mut actions, invalid) = match probe {
+            Ok(found) => found,
+            Err(e) if !final_read && transient(&e) && Instant::now() < deadline => {
+                sleep(POLL);
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
         if actions.len() > 1 {
             return Err(attention("请在官方结账页核对最终确认步骤。"));
         }
@@ -205,7 +246,7 @@ fn review(browser: &mut Browser, page: &Page, plan: &str, final_read: bool) -> R
                 ));
             }
             if final_read {
-                dom::activate(browser, f, &c, dom::Action::ScrollOnly)?;
+                dom::activate(browser, &f, &c, dom::Action::ScrollOnly)?;
             }
             return Ok(());
         }
@@ -275,9 +316,9 @@ pub(super) fn fill(
     wait_for(browser, page, &[Country, Line1, Street], true)?;
     write(browser, Country, country, false)?;
     let street = wait_for(browser, page, &[Line1, Street], true)?;
-    write(browser, Name, name, false)?;
-    write(browser, Email, email, true)?;
     if street == Street {
+        write(browser, Name, name, false)?;
+        write(browser, Email, email, true)?;
         write(
             browser,
             Street,
@@ -286,6 +327,11 @@ pub(super) fn fill(
         )?;
     } else {
         write(browser, Line1, line1, false)?;
+        // Stripe Address Element shows Country and an autocomplete Line1 upfront
+        // while keeping City, State and ZIP collapsed behind "Enter address manually".
+        wait_for(browser, page, &[City], true)?;
+        write(browser, Name, name, false)?;
+        write(browser, Email, email, true)?;
         write(browser, Line2, line2, line2.is_empty())?;
     }
     write(browser, City, city, false)?;

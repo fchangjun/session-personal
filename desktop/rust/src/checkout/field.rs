@@ -32,15 +32,15 @@ impl Field {
             Month => ("有效月份", &["input[autocomplete~='cc-exp-month'],select[autocomplete~='cc-exp-month']"]),
             Year => ("有效年份", &["input[autocomplete~='cc-exp-year'],select[autocomplete~='cc-exp-year']"]),
             Cvc => ("安全码", &["input[autocomplete~='cc-csc']", "input[name='cardCvc'],input[name='cvc']", "input[data-elements-stable-field-name='cardCvc']"]),
-            Country => ("国家或地区", &["select#billingAddress-countryInput,select[name='billingAddressCountry']", "select[name='country'][autocomplete~='billing']", "select[autocomplete~='country']"]),
-            Name => ("持卡人姓名", &["input#billingAddress-nameInput,input[name='billingName']", "input[autocomplete~='billing'][autocomplete~='name']", "input[autocomplete~='name']", "input[autocomplete~='cc-name']"]),
+            Country => ("国家或地区", &["select#billingAddress-countryInput,select[name='billingAddressCountry']", "select[name='country'][autocomplete~='billing']", "select[autocomplete~='country'],select[name='country']"]),
+            Name => ("持卡人姓名", &["input#billingAddress-nameInput,input[name='billingName']", "input[autocomplete~='billing'][autocomplete~='name']", "input[autocomplete~='name'],input[name='name']", "input[autocomplete~='cc-name']"]),
             Email => ("账单邮箱", &["input[type='email'][name='email']", "input[autocomplete~='email']"]),
             Street => ("街道地址",&["textarea[autocomplete~='street-address']"]),
-            Line1 => ("街道地址", &["input[name='billingAddressLine1'], input[name='addressLine1']", "input[autocomplete~='address-line1']"]),
-            Line2 => ("地址补充", &["input[name='billingAddressLine2'], input[name='addressLine2']", "input[autocomplete~='address-line2']"]),
-            City => ("城市", &["input[name='billingAddressCity'],input[name='locality']", "input[autocomplete~='address-level2']"]),
-            Region => ("州或省", &["select[name='billingAddressState'], select[name='administrativeArea']", "select[autocomplete~='address-level1']", "input[autocomplete~='address-level1']"]),
-            Postal => ("邮政编码", &["input[name='billingPostalCode'],input[name='billingAddressPostalCode'],input[name='postalCode'],input[name='postal']", "input[data-elements-stable-field-name='postalCode']", "input[autocomplete~='postal-code']"]),
+            Line1 => ("街道地址", &["input[name='billingAddressLine1'], input[name='addressLine1'], input[name='line1']", "input[autocomplete~='address-line1'], input[autocomplete~='street-address']"]),
+            Line2 => ("地址补充", &["input[name='billingAddressLine2'], input[name='addressLine2'], input[name='line2']", "input[autocomplete~='address-line2']"]),
+            City => ("城市", &["input[name='billingAddressCity'],input[name='locality'],input[name='city']", "input[autocomplete~='address-level2']"]),
+            Region => ("州或省", &["select[name='billingAddressState'], select[name='administrativeArea'], select[name='state'], select[name='region']", "select[autocomplete~='address-level1']", "input[autocomplete~='address-level1'], input[name='administrativeArea'], input[name='state'], input[name='region']"]),
+            Postal => ("邮政编码", &["input[name='billingPostalCode'],input[name='billingAddressPostalCode'],input[name='postalCode'],input[name='postal'],input[name='zip']", "input[data-elements-stable-field-name='postalCode']", "input[autocomplete~='postal-code']"]),
         }
     }
     fn aliases(self, value: &str, country: &str) -> Vec<String> {
@@ -95,6 +95,35 @@ impl Field {
         Ok(candidate)
     }
 
+    fn native_fill(
+        self,
+        browser: &mut Browser,
+        frame: &Frame,
+        mut args: Value,
+        raw: &str,
+        hint: Option<&str>,
+    ) -> Result<Value> {
+        let formatted;
+        let text = match hint {
+            Some("yy") if raw.len() >= 2 => &raw[raw.len() - 2..],
+            Some("yyyy") => {
+                let (m, y) = raw.split_once('/').unwrap_or((raw, ""));
+                formatted = format!("{m}/20{y}");
+                &formatted
+            }
+            _ => raw,
+        };
+        args["mode"] = json!("focus");
+        if dom::run_with_gesture(browser, frame, FIELDS, args.clone(), true)?.as_str()
+            != Some("focused")
+        {
+            return Ok(json!("retry"));
+        }
+        browser.replace_focused_text(frame, text)?;
+        args["mode"] = json!("finish");
+        dom::run_with_gesture(browser, frame, FIELDS, args, true)
+    }
+
     pub(super) fn apply(
         self,
         browser: &mut Browser,
@@ -106,7 +135,17 @@ impl Field {
         let mut retries = 0;
         let mut ambiguous = None;
         loop {
-            let frames = inspect(browser, page)?;
+            if page_by_id(browser, &page.id)?.url != page.url {
+                return Err(changed());
+            }
+            let frames = match inspect(browser, page) {
+                Ok(frames) => frames,
+                Err(e) if transient(&e) && Instant::now() < deadline => {
+                    sleep(POLL);
+                    continue;
+                }
+                Err(e) => return Err(e),
+            };
             match self.find(browser, &frames) {
                 Ok(Some((frame, index))) => {
                     // The input is sent only to the selected, trusted frame,
@@ -114,8 +153,42 @@ impl Field {
                     let args = json!({"selectors":selectors,"index":index,"value":input.value,
                         "aliases":self.aliases(input.value,input.country),
                         "country":self==Country, "year":self==Year, "expiry":self==Expiry,
-                        "digits":matches!(self,Number|Expiry|Cvc), "verify":input.verify});
-                    let result = dom::run(browser, &frame, FIELDS, args)?;
+                        "digits":matches!(self,Number|Expiry|Cvc), "verify":input.verify,
+                        "cardField":matches!(self,Number|Expiry|Month|Year|Cvc)});
+                    let mut result = match dom::run_with_gesture(
+                        browser,
+                        &frame,
+                        FIELDS,
+                        args.clone(),
+                        !input.verify,
+                    ) {
+                        Ok(v) => v,
+                        Err(e) if transient(&e) && retries < 3 => {
+                            retries += 1;
+                            json!("retry")
+                        }
+                        Err(e) => return Err(e),
+                    };
+                    if let Some(hint) = result
+                        .as_str()
+                        .and_then(|s| s.strip_prefix("native:"))
+                        .filter(|_| !input.verify)
+                    {
+                        result = match self.native_fill(
+                            browser,
+                            &frame,
+                            args,
+                            input.value,
+                            (!hint.is_empty()).then_some(hint),
+                        ) {
+                            Ok(v) => v,
+                            Err(e) if transient(&e) && retries < 3 => {
+                                retries += 1;
+                                json!("retry")
+                            }
+                            Err(e) => return Err(e),
+                        };
+                    }
                     match result.as_str() {
                         Some("ok") => return Ok(true),
                         Some("retry") if retries < 3 => retries += 1,
@@ -133,6 +206,7 @@ impl Field {
                 }
                 Ok(None) if input.optional && retries == 0 => return Ok(false),
                 Ok(None) => {}
+                Err(e) if transient(&e) => {}
                 Err(e) if e["code"] == "CHECKOUT_ATTENTION" => ambiguous = Some(e),
                 Err(e) => return Err(e),
             }
@@ -153,9 +227,8 @@ pub(super) struct Input<'a> {
     pub verify: bool,
 }
 
-// Do not use broad "type into focused element" APIs. A client-side rerender
-// may detach the field and move focus to a different document. Return only a
-// status code, even when the value read back from the form is unexpected.
+// Do not use broad "type into focused element" APIs without binding the frame
+// and active element first. Return only a status code, never form values.
 const FIELDS: &str = r#"
 const eligible = el=> visible(el) && enabled(el) && !el.readOnly && !el.matches(
   '[aria-readonly="true"],[autocomplete~="shipping" i],input:is([type="submit"],[type="image"],[type="button"],[type="radio"],[type="checkbox"],[type="file"],[type="hidden"])'
@@ -167,6 +240,7 @@ for(let index=0;index<args.selectors.length;index++) {
   if (args.index!==index || matches.length!==1) return 'retry';
   const el=matches[0];
   let expected=args.value;
+  let hint='';
   if (el.tagName==='SELECT') {
     if (args.country) args.aliases.push(new Intl.DisplayNames(['en'],{type:'region'}).of(expected));
     const allowed=args.aliases.map(a=>a.trim().toLowerCase());
@@ -174,25 +248,99 @@ for(let index=0;index<args.selectors.length;index++) {
       [o.label,o.value].some(v=>allowed.includes(v.trim().toLowerCase())));
     if (choices.length!==1) return 'choice';
     expected=choices[0].value;
-  } else if (args.year && (el.maxLength===2 || /^YY$/i.test(el.placeholder))) {
+    const equal=()=>el.value.trim()===expected.trim();
+    const live=()=>el.isConnected && location.href===request.url && eligible(el);
+    if (!args.verify && !equal()) {
+      el.focus();
+      if (!live()) return 'retry';
+      choices[0].selected=true;
+      el.dispatchEvent(new Event('input',{bubbles:true,composed:true}));
+      if (!live()) return 'retry';
+      el.dispatchEvent(new Event('change',{bubbles:true}));
+      if (!live()) return 'retry';
+      el.blur();
+    }
+    if (!live()) return 'retry';
+    return equal() && el.getAttribute('aria-invalid')!=='true' ? 'ok' : 'invalid';
+  }
+  if (args.year && (el.maxLength===2 || /^YY$/i.test(el.placeholder))) {
     expected=expected.slice(-2);
+    hint='yy';
   } else if (args.expiry) {
     const [month,year]=expected.split('/');
     if (el.type==='month') expected='20'+year+'-'+month;
-    else if (/YYYY/i.test(el.placeholder)) expected=month+'/20'+year;
+    else if (/YYYY/i.test(el.placeholder)) { expected=month+'/20'+year; hint='yyyy'; }
   }
   const equal=()=>args.digits ? el.value.replace(/\D/g,'')===expected.replace(/\D/g,'') :
     el.value.trim()===expected.trim();
   const live=()=>el.isConnected && location.href===request.url && eligible(el);
+  const finishBlur=()=>{
+    let changed=false;
+    const mark=()=>{ changed=true; };
+    el.addEventListener('change',mark,{once:true});
+    el.blur();
+    el.removeEventListener('change',mark);
+    if (!changed && live()) el.dispatchEvent(new Event('change',{bubbles:true}));
+  };
+  if (args.mode==='focus') {
+    el.focus();
+    if (!live() || document.activeElement!==el) return 'retry';
+    if (typeof el.select==='function') el.select();
+    document.execCommand('selectAll',false,null);
+    return live() && document.activeElement===el ? 'focused' : 'retry';
+  }
+  if (args.mode==='finish') {
+    if (!live()) return 'retry';
+    finishBlur();
+    if (!live()) return 'retry';
+    return equal() && el.getAttribute('aria-invalid')!=='true' ? 'ok' : 'invalid';
+  }
   if (!args.verify && !equal()) {
     el.focus();
-    if (!live()) return 'retry';
-    el.value=expected;
-    el.dispatchEvent(new Event('input',{bubbles:true,composed:true}));
-    if (!live()) return 'retry';
-    el.dispatchEvent(new Event('change',{bubbles:true}));
-    if (!live()) return 'retry';
-    el.blur();
+    if (!live() || document.activeElement!==el) return 'retry';
+    if (el.type==='month') {
+      el.value=expected;
+      el.dispatchEvent(new Event('input',{bubbles:true,composed:true}));
+      if (!live()) return 'retry';
+      el.dispatchEvent(new Event('change',{bubbles:true}));
+      if (!live()) return 'retry';
+      el.blur();
+    } else {
+      const focused=()=>live() && document.activeElement===el;
+      const clear=()=>{
+        if (!focused()) return false;
+        if (typeof el.select==='function') el.select();
+        if (!focused()) return false;
+        document.execCommand('selectAll',false,null);
+        if (!focused()) return false;
+        if (el.value.length) document.execCommand('delete',false,null);
+        return focused();
+      };
+      if (!clear()) return 'retry';
+      if (expected.length) document.execCommand('insertText',false,expected);
+      if (!live()) return 'retry';
+      if (!equal() && expected.length) {
+        if (!clear()) return 'retry';
+        for (const ch of expected) {
+          if (!focused()) return 'retry';
+          document.execCommand('insertText',false,ch);
+        }
+      }
+      if (!live()) return 'retry';
+      // Never send card data through a later, focus-dependent CDP command.
+      // The isolated world can update this exact input even if editing is disabled.
+      if (!equal() && args.cardField) {
+        if (!focused()) return 'retry';
+        el.value=expected;
+        el.dispatchEvent(new InputEvent('input',{bubbles:true,composed:true,inputType:'insertText',data:expected}));
+        if (!live()) return 'retry';
+      }
+      if (!equal() && args.cardField) return 'invalid';
+      if (!equal()) return 'native:'+hint;
+      finishBlur();
+      if (!live()) return 'retry';
+      if (!equal()) return args.cardField ? 'invalid' : 'native:'+hint;
+    }
   }
   if (!live()) return 'retry';
   return equal() && el.getAttribute('aria-invalid')!=='true' ? 'ok' : 'invalid';

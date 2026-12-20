@@ -386,6 +386,12 @@ fn main() {
                 return;
             }
             Event::WindowEvent {
+                event: WindowEvent::Focused(false),
+                ..
+            } if loaded => {
+                let _ = web.evaluate_script("window.sessionBlurred?.()");
+            }
+            Event::WindowEvent {
                 event: WindowEvent::Focused(true),
                 ..
             } if loaded => {

@@ -1,12 +1,13 @@
 use crate::vault::{Address, Book};
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 
-// Only the masked, verified matches for the current account live here. They
-// are dropped on account change and never copied into the personal vault.
+// The current account's masked picker entries, including any explicitly
+// listed legacy cards. Only verified matches have subscription history.
 #[derive(Deserialize, Serialize)]
 pub struct PreviousCard {
-    id: String,
+    pub id: String,
     brand: String,
     last4: String,
     expiry: String,
@@ -34,6 +35,19 @@ pub struct Record {
     pub brand: String,
     pub last4: String,
     pub billing: Address,
+}
+
+impl Record {
+    // Scope the reuse link to the verified account. Keep IDs out of both
+    // ordinary Record serialization and the exported history document.
+    pub fn for_view(&self, verified_email: Option<&str>) -> Value {
+        let mut item = json!(self);
+        if verified_email.is_some_and(|email| self.email.trim().eq_ignore_ascii_case(email.trim()))
+        {
+            item["cardId"] = json!(self.card_id);
+        }
+        item
+    }
 }
 
 pub fn records(book: Option<&Book>, email: Option<&str>, previous: &[PreviousCard]) -> Vec<Record> {
@@ -77,8 +91,7 @@ pub fn records(book: Option<&Book>, email: Option<&str>, previous: &[PreviousCar
     rows
 }
 
-pub fn document(rows: &[Record]) -> serde_json::Value {
-    use serde_json::{json, Value};
+pub fn document(rows: &[Record]) -> Value {
     use std::collections::HashMap;
 
     // Group by the actual profile key. Two cards can share their last four

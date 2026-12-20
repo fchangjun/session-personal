@@ -1,3 +1,4 @@
+use crate::cards;
 use crate::history::{self, PreviousCard, Record};
 use crate::vault::{Book, Card, Node, Storage};
 use serde_json::{json, Value};
@@ -62,6 +63,8 @@ pub struct Flow<W, S> {
     plan: Option<String>,
     pending: Option<Card>,
     previous: Vec<PreviousCard>,
+    listed_saved: bool,
+    editable: bool,
 }
 impl<W: Worker, S: Storage> Flow<W, S> {
     pub fn new(worker: W, storage: S) -> Self {
@@ -78,6 +81,8 @@ impl<W: Worker, S: Storage> Flow<W, S> {
             plan: None,
             pending: None,
             previous: Vec::new(),
+            listed_saved: false,
+            editable: false,
         }
     }
     fn update(&mut self, apply: impl FnOnce(&mut Book)) -> Result<(), Value> {
@@ -94,9 +99,11 @@ impl<W: Worker, S: Storage> Flow<W, S> {
         self.plan = None;
         self.pending = None;
         self.previous.clear();
+        self.listed_saved = false;
+        self.editable = false;
     }
     pub fn records(&self) -> Result<Vec<Record>, Value> {
-        if self.saved.is_none() && self.previous.is_empty() {
+        if self.saved.is_none() && !self.previous.iter().any(|c| !c.subscriptions.is_empty()) {
             return Err(locked());
         }
         Ok(history::records(
@@ -107,6 +114,7 @@ impl<W: Worker, S: Storage> Flow<W, S> {
     }
     fn status(&mut self, mut result: Value) -> Reply {
         let state = result["status"].as_str().unwrap_or_default().to_string();
+        self.editable = matches!(state.as_str(), "authenticated" | "checkout_attention");
         match state.as_str() {
             "network_ok" => {
                 if let Some((node, remember)) = self.testing.take() {
@@ -172,6 +180,7 @@ impl<W: Worker, S: Storage> Flow<W, S> {
                 self.email = Some(email);
             }
             "checkout_ready" => {
+                self.listed_saved = false;
                 if let (Some(card), Some(email), Some(plan)) =
                     (self.pending.take(), self.email.clone(), self.plan.clone())
                 {
@@ -184,7 +193,7 @@ impl<W: Worker, S: Storage> Flow<W, S> {
                     }
                 }
             }
-            "checkout_attention" | "checkout_open" => self.pending = None,
+            "checkout_attention" | "checkout_open" | "awaiting_verification" => self.pending = None,
             "idle" | "account_changed" | "error" => {
                 self.reset_identity();
                 if result["tested"] == false {
@@ -232,6 +241,50 @@ impl<W: Worker, S: Storage> Flow<W, S> {
         self.reset_identity();
         self.tested = true;
         Ok(result)
+    }
+    fn reveal_card(&mut self, data: Value) -> Reply {
+        let email = self.email.as_deref().ok_or_else(verified)?;
+        if !self.tested || !self.editable || self.plan.is_none() || self.pending.is_some() {
+            return Err(verified());
+        }
+        let id = data["id"].as_str().ok_or_else(invalid)?;
+        let (legacy, key) = id
+            .strip_prefix("legacy-")
+            .map_or((false, id), |key| (true, key));
+        if data.as_object().is_none_or(|obj| obj.len() != 1)
+            || key.len() != 36
+            || uuid::Uuid::try_parse(key).is_err()
+        {
+            return Err(invalid());
+        }
+        // Validate the exact picker selection. Never use a last-four match,
+        // accept a caller-supplied account, or send saved numbers to Chrome.
+        if legacy {
+            let mut candidates = self.previous.iter().filter(|c| c.id == id);
+            let shown = json!(candidates.next().ok_or_else(cards::bad_card)?);
+            if candidates.next().is_some() {
+                return Err(cards::bad_card());
+            }
+            let number = self
+                .worker
+                .ask("revealCard", json!({"email":email,"legacy":shown}))?;
+            cards::reveal(&number, &shown)
+        } else {
+            let book = self
+                .saved
+                .as_ref()
+                .filter(|_| self.listed_saved)
+                .ok_or_else(cards::bad_card)?;
+            let mut candidates = book.cards.iter().filter(|c| c.id == id);
+            let card = candidates.next().ok_or_else(cards::bad_card)?;
+            if candidates.next().is_some() {
+                return Err(cards::bad_card());
+            }
+            if self.worker.ask("revealCard", json!({"email":email}))? != true {
+                return Err(verified());
+            }
+            cards::reveal(&json!(card.card_number), &card.display())
+        }
     }
     fn fill(&mut self, data: Value) -> Reply {
         let plan = self.plan.as_deref().ok_or_else(verified)?;
@@ -339,20 +392,22 @@ impl<W: Worker, S: Storage> Flow<W, S> {
                 Ok(json!({"plan":plan}))
             }
             "fill" => self.fill(data),
+            "revealCard" => self.reveal_card(data),
             "focus" => self.worker.ask(op, json!({})),
             "legacy" | "matchingCards" if self.email.is_some() && data == json!({}) => {
                 let cards = self.worker.ask(op, json!({}))?;
-                let mut matched: Vec<PreviousCard> =
-                    serde_json::from_value(cards).map_err(|_| invalid())?;
-                let display = json!(&matched);
-                matched.retain(|card| !card.subscriptions.is_empty());
-                self.previous = matched;
-                Ok(display)
+                self.previous = serde_json::from_value(cards).map_err(|_| invalid())?;
+                Ok(json!(&self.previous))
             }
             "previous" if self.email.is_some() => self.worker.ask(op, json!({})),
-            "records" if data == json!({}) => Ok(json!(self.records()?)),
+            "records" if data == json!({}) => Ok(self
+                .records()?
+                .iter()
+                .map(|row| row.for_view(self.email.as_deref()))
+                .collect()),
             "overview" => {
                 let mut result = self.saved.as_ref().ok_or_else(locked)?.overview();
+                self.listed_saved = self.email.is_some();
                 result["last"] = json!(self
                     .email
                     .as_deref()
@@ -434,6 +489,7 @@ mod tests {
             "openSessionPage",
             "login",
             "fill",
+            "revealCard",
             "select",
             "legacy",
             "confirmPayment",
@@ -443,6 +499,89 @@ mod tests {
             assert!(f.execute(op, json!({})).is_err());
         }
         assert!(f.worker.commands.is_empty());
+    }
+    #[test]
+    fn card_number_requires_a_listed_card_and_active_payment_session() {
+        let mut f = authenticated();
+        let mut card: Card = serde_json::from_value(profile()).unwrap();
+        card.id = uuid::Uuid::new_v4().to_string();
+        let request = json!({"id":card.id});
+        f.saved.as_mut().unwrap().cards.push(card.clone());
+        f.worker.reply = json!(true);
+        assert!(f.execute("revealCard", request.clone()).is_err());
+        let list = f.execute("overview", json!({})).unwrap();
+        assert!(!list.to_string().contains("42424242"));
+        for invalid in [
+            json!({}),
+            json!({"id":"4242"}),
+            json!({"id":uuid::Uuid::new_v4().to_string()}),
+            json!({"id":card.id,"email":"lin@example.test"}),
+        ] {
+            assert!(f.execute("revealCard", invalid).is_err());
+        }
+        f.plan = None;
+        assert!(f.execute("revealCard", request.clone()).is_err());
+        f.execute("select", json!({"plan":"plus"})).unwrap();
+        assert!(f.worker.commands.is_empty());
+        let revealed = f.execute("revealCard", request.clone()).unwrap();
+        assert_eq!(revealed, json!({"cardNumber":"4242424242424242"}));
+        assert_eq!(
+            f.worker.commands,
+            vec![("revealCard".to_owned(), json!({"email":"lin@example.test"}))]
+        );
+        f.worker.reply = json!(false);
+        assert!(f.execute("revealCard", request.clone()).is_err());
+        f.worker.reply = json!(true);
+        f.saved.as_mut().unwrap().cards.push(card.clone());
+        assert!(f.execute("revealCard", request.clone()).is_err());
+        f.saved.as_mut().unwrap().cards.pop();
+        for state in [
+            "preparing_checkout",
+            "awaiting_verification",
+            "checkout_open",
+            "checkout_ready",
+        ] {
+            f.status(json!({"status":state})).unwrap();
+            assert!(f.execute("revealCard", request.clone()).is_err());
+        }
+        f.status(json!({"status":"checkout_attention"})).unwrap();
+        f.execute("overview", json!({})).unwrap();
+        assert!(f.execute("revealCard", request.clone()).is_ok());
+        f.execute("stop", json!({})).unwrap();
+        assert!(f.execute("revealCard", request.clone()).is_err());
+        f.status(json!({"status":"authenticated","account":{"email":"other@example.test"}}))
+            .unwrap();
+        f.execute("select", json!({"plan":"plus"})).unwrap();
+        assert!(f.execute("revealCard", request.clone()).is_err());
+        f.execute("overview", json!({})).unwrap();
+        f.execute("removeCard", request.clone()).unwrap();
+        assert!(f.execute("revealCard", request).is_err());
+    }
+    #[test]
+    fn revealing_legacy_cards_never_forwards_the_worker_reply_or_permissions_across_sessions() {
+        let mut f = authenticated();
+        let mut shown = profile();
+        shown["id"] = json!(format!("legacy-{}", uuid::Uuid::new_v4()));
+        shown["subscriptions"] = json!([]);
+        let request = json!({"id":shown["id"]});
+        assert!(f.execute("revealCard", request.clone()).is_err());
+        f.worker.reply = json!([shown]);
+        let list = f.execute("legacy", json!({})).unwrap();
+        assert!(!list.to_string().contains("42424242"));
+        assert!(f.records().unwrap().is_empty());
+        f.worker.reply = profile();
+        assert!(f.execute("revealCard", request.clone()).is_err());
+        f.worker.reply = json!("4242 4242 4242 4242");
+        let revealed = f.execute("revealCard", request.clone()).unwrap();
+        assert_eq!(revealed, json!({"cardNumber":"4242424242424242"}));
+        let (_, sent) = f.worker.commands.last().unwrap();
+        assert_eq!(sent["legacy"], list[0]);
+        assert_eq!(sent["email"], "lin@example.test");
+        f.worker.reply = json!("4111111111111111");
+        assert!(f.execute("revealCard", request.clone()).is_err());
+        f.status(json!({"status":"account_changed"})).unwrap();
+        f.worker.reply = json!("4242424242424242");
+        assert!(f.execute("revealCard", request).is_err());
     }
     #[test]
     fn local_network_is_explicit_never_forwards_or_forgets_a_saved_node() {
@@ -774,6 +913,46 @@ mod tests {
     }
 
     #[test]
+    fn reuse_links_distinguish_matching_last_four_and_require_the_verified_account() {
+        let mut f = authenticated();
+        let mut card: Card = serde_json::from_value(profile()).unwrap();
+        let book = f.saved.as_mut().unwrap();
+        book.record("LIN@example.test".into(), "plus".into(), card.clone());
+        card.id = "card-two".into();
+        card.card_number = "4000000000004242".into();
+        book.record("lin@example.test".into(), "100".into(), card.clone());
+        book.record("other@example.test".into(), "go".into(), card);
+
+        let items = f.execute("records", json!({})).unwrap();
+        assert_eq!(items[0]["email"], "other@example.test");
+        assert!(items[0].get("cardId").is_none());
+        assert_eq!(items[1]["last4"], items[2]["last4"]);
+        assert_eq!(items[1]["cardId"], "card-two");
+        assert_eq!(items[2]["cardId"], "card-one");
+        for private in [
+            "cardNumber",
+            "42424242",
+            "40000000",
+            "cvc",
+            "expiry",
+            "token",
+        ] {
+            assert!(!items.to_string().contains(private));
+        }
+        let rows = f.records().unwrap();
+        for document in [json!(rows), history::document(&rows)] {
+            for private in ["cardId", "card-one", "card-two"] {
+                assert!(!document.to_string().contains(private));
+            }
+        }
+        f.execute("stop", json!({})).unwrap();
+        let logged_out = f.execute("records", json!({})).unwrap();
+        let rows = logged_out.as_array().unwrap();
+        assert_eq!(rows.len(), 3);
+        assert!(rows.iter().all(|row| row.get("cardId").is_none()));
+    }
+
+    #[test]
     fn legacy_subscription_history_is_limited_to_the_verified_session() {
         let mut f = authenticated();
         let mut previous = profile();
@@ -786,6 +965,7 @@ mod tests {
         assert_eq!(visible[0]["expiry"], "12/35");
         let items = f.execute("records", json!({})).unwrap();
         assert_eq!(items[0]["source"], "subscription");
+        assert_eq!(items[0]["cardId"], "legacy-first");
         assert_eq!(items[0]["email"], "lin@example.test");
         assert_eq!(items[0]["plan"], "plus");
         assert_eq!(items[0]["billing"]["name"], "Lin Chen");

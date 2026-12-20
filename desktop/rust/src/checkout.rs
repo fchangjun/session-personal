@@ -49,33 +49,41 @@ fn parse(s: &str) -> Option<Url> {
 fn origin(u: &Url) -> &str {
     &u[..url::Position::BeforePath]
 }
+fn trusted_url(s: &str) -> bool {
+    parse(s).is_some_and(|u| {
+        let o = origin(&u);
+        matches!(
+            o,
+            SHOP | "https://js.stripe.com" | "https://cdn.platform.openai.com"
+        ) || HOSTED.contains(&o)
+    })
+}
 fn allowed_frame(frame: &Frame, top: &str) -> bool {
-    fn trusted(s: &str) -> bool {
-        parse(s).is_some_and(|u| {
-            let o = origin(&u);
-            matches!(
-                o,
-                SHOP | "https://js.stripe.com" | "https://cdn.platform.openai.com"
-            ) || HOSTED.contains(&o)
-        })
-    }
-    trusted(&frame.url)
-        && frame.ancestors.iter().all(|s| trusted(s))
+    trusted_url(&frame.url)
+        && frame.ancestors.iter().all(|s| trusted_url(s))
         && frame.ancestors.last().unwrap_or(&frame.url) == top
+}
+fn transient(error: &Value) -> bool {
+    *error == changed() || error["code"] == "VERIFICATION_FAILED"
+}
+fn check_challenge(browser: &mut Browser, page: &Page) -> Result<()> {
+    match browser.challenge(page) {
+        Ok(true) => {
+            let _ = browser.bring(page);
+            Err(issue(
+                "VERIFICATION_REQUIRED",
+                "请在 Chrome 完成网站验证，然后返回这里继续。",
+            ))
+        }
+        Ok(false) => Ok(()),
+        Err(e) if transient(&e) => Ok(()),
+        Err(e) => Err(e),
+    }
 }
 fn pricing_url(u: &Url) -> bool {
     origin(u) == SHOP
         && (pattern!(r"(?i)^/(?:[a-z]{2}(?:-[a-z0-9]{2,8})*/)?pricing/?$").is_match(u.path())
-            || u.path() == "/"
-                && (u.fragment() == Some("pricing")
-                    || u.fragment().is_none()
-                        && u.query_pairs().any(|(k, v)| {
-                            k == "cta_tab" && v == "personal"
-                                || matches!(
-                                    k.as_ref(),
-                                    "startup_account_refresh" | "refresh_account"
-                                )
-                        })))
+            || u.path() == "/" && matches!(u.fragment(), None | Some("" | "pricing")))
 }
 fn entry_url(u: &Url) -> bool {
     // Only a new checkout URL can be followed. Exclude terminal operations
@@ -136,7 +144,7 @@ fn page_by_id(browser: &mut Browser, id: &str) -> Result<Page> {
         .ok_or_else(changed)
 }
 fn inspect(browser: &mut Browser, page: &Page) -> Result<Vec<Frame>> {
-    let frames = browser.frames(page)?;
+    let frames = browser.frames_matching(page, trusted_url)?;
     if frames
         .first()
         .is_none_or(|f| f.url != page.url || !f.ancestors.is_empty())
@@ -149,9 +157,8 @@ fn inspect(browser: &mut Browser, page: &Page) -> Result<Vec<Frame>> {
         .collect())
 }
 
-// Reuse only the specific page that resulted from our choice in this same
-// browser session. This permits handoff after a partial fill without creating
-// a second checkout or choosing a tab by its URL alone.
+// A pre-existing checkout tab can belong to another order or merchant.
+// Only resume the page reached from our own pricing action in this session.
 fn open(browser: &mut Browser, plan: &str) -> Result<Page> {
     let tabs = browser.pages()?;
     if let Some((id, url, selected)) = browser.checkout.as_ref() {
@@ -159,6 +166,7 @@ fn open(browser: &mut Browser, plan: &str) -> Result<Page> {
             .iter()
             .find(|p| &p.id == id && &p.url == url && selected == plan)
         {
+            check_challenge(browser, page)?;
             return Ok(page.clone());
         }
     }
@@ -168,7 +176,9 @@ fn open(browser: &mut Browser, plan: &str) -> Result<Page> {
         .find(|p| parse(&p.url).is_some_and(|u| origin(&u) == SHOP))
         .ok_or_else(|| attention("请先在原窗口完成登录。"))?;
     let page = pricing::choose(browser, source, plan)?;
+    // Remember this exact destination before pausing for human verification.
     browser.checkout = Some((page.id.clone(), page.url.clone(), plan.into()));
+    check_challenge(browser, &page)?;
     Ok(page)
 }
 

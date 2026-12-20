@@ -6,6 +6,8 @@ use crate::{
 };
 use serde_json::{json, Value};
 
+const LEGACY_ID: &str = "legacy-00000000-0000-4000-8000-000000000001";
+
 #[derive(Default)]
 pub struct Service {
     waited: bool,
@@ -36,14 +38,46 @@ impl Worker for Service {
                 json!({"status":"awaiting_account"})
             }
             "login" | "recheck" => json!({"status":"authenticated","account":account}),
-            "matchingCards" | "legacy" => return Ok(json!([])),
+            "matchingCards" => return Ok(json!([])),
+            "legacy" => {
+                return Ok(json!([{
+                    "id": LEGACY_ID, "brand": "Visa", "last4":"1111", "expiry":"12/35",
+                    "billing":{"name":"Legacy Holder","country":"US","region":"NH",
+                         "city":"Nashua","postalCode":"03060","line1":"24 Example Road","line2":""},
+                    "subscriptions":[]
+                }]))
+            }
+            "revealCard" if data["email"] == account["email"] => {
+                return match data.get("legacy") {
+                    Some(card) if card["id"] == LEGACY_ID => Ok(json!("4111111111111111")),
+                    None => Ok(json!(true)),
+                    _ => Err(cards::bad_card()),
+                }
+            }
             "poll" => return Ok(self.state.clone()),
             "fill" if data["plan"] == "plus" => {
-                let (card, form) = cards::normalize(&data["card"])?;
-                if form["cardNumber"] != "4242424242424242" || form["expiry"] != "12/35" {
+                let mut input = data["card"].clone();
+                let legacy = data.get("legacyId").is_some();
+                if legacy {
+                    if data["legacyId"] != &LEGACY_ID["legacy-".len()..] {
+                        return Err(cards::bad_card());
+                    }
+                    input["cardNumber"] = json!("4111111111111111");
+                    input["expiry"] = json!("12/35");
+                }
+                let (card, form) = cards::normalize(&input)?;
+                if (!legacy && form["cardNumber"] != "4242424242424242")
+                    || form["expiry"] != "12/35"
+                {
                     return Err(issue("FIXTURE", "卡片数据错误"));
                 }
-                if form["cvc"] == "321"
+                if form["cvc"] == "111" {
+                    self.state = json!({"status":"checkout_attention","active":true,
+                        "error":issue("CHECKOUT_ATTENTION", "模拟部分预填。")});
+                    return Ok(json!({"status":"preparing_checkout","profile":card}));
+                }
+                if !legacy
+                    && form["cvc"] == "321"
                     && form["billing"]
                         != json!({"country":"US","city":"Nashua","region":"NH","line1":"16 Example Road","name":"Test Holder","postalCode":"03060","line2":""})
                 {

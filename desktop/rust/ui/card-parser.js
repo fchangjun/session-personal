@@ -18,8 +18,8 @@ function formatCardDigits(digits) {
 }
 
 export function parseCardText(raw) {
-  if (typeof raw !== 'string') return null;
-  const source = raw.replace(/[\s\u0000-\u001f\u007f]+/g, ' ').trim();
+  if (typeof raw !== 'string' || raw.length > 600) return null;
+  const source = raw.normalize('NFKC').replace(/[\s\u0000-\u001f\u007f]+/g, ' ').trim();
   if (!source || source.length > 600) return null;
 
   // Match complete common number formats first. A greedy run of up to 19
@@ -32,55 +32,40 @@ export function parseCardText(raw) {
     const digits = match[0].replace(/\D/g, '');
     chosenCard = { digits, start: match.index, end: match.index + match[0].length };
   }
-  let rest = chosenCard
-    ? `${source.slice(0, chosenCard.start)} | ${source.slice(chosenCard.end)}`
-    : source;
+  if (!chosenCard) return null;
+  let rest = source.slice(0, chosenCard.start) + ' | ' + source.slice(chosenCard.end);
+  const remove = m => { rest = rest.slice(0,m.index) + ' | ' + rest.slice(m.index + m[0].length); };
 
-  // 2. Locate expiry (MM/YY, MM/YYYY, or pipe/space separated MM + YY/YYYY).
-  let expiry = '';
-  const slashExpiry = /(?:^|[^\d/])(0[1-9]|1[0-2])\s*\/\s*(20\d{2}|\d{2})(?!\d)/.exec(rest);
-  if (slashExpiry) {
-    expiry = `${slashExpiry[1]}/${slashExpiry[2].slice(-2)}`;
-    rest = `${rest.slice(0, slashExpiry.index)} | ${rest.slice(slashExpiry.index + slashExpiry[0].length)}`;
-  } else {
-    const splitExpiry = /(?:^|[|,\s：:])(0[1-9]|1[0-2])\s*[|,\s/]\s*(20[2-5]\d|[2-5]\d)(?=$|[|,\s])/.exec(rest);
-    if (splitExpiry) {
-      expiry = `${splitExpiry[1]}/${splitExpiry[2].slice(-2)}`;
-      rest = `${rest.slice(0, splitExpiry.index)} | ${rest.slice(splitExpiry.index + splitExpiry[0].length)}`;
+  let expiry = '', cvc = '', billingName = '';
+  const date = /(?:^|[^\d/])(0[1-9]|1[0-2])\s*[/|,\s]\s*(20\d{2}|\d{2})(?!\d)/.exec(rest);
+  if (date) {
+    expiry = date[1] + '/' + date[2].slice(-2);
+    remove(date);
+  }
+  // Accept an explicit label. Without one, only accept a single isolated
+  // code following an expiry. A street number must never become a CVC.
+  const labeled = /(?:cvc2?|cvv2?|csc|安全码|校验码)\s*:?\s*(\d{3,4})(?!\d)/i.exec(rest);
+  if (labeled) {
+    cvc = labeled[1];
+    remove(labeled);
+  }
+  const holder = /(?:\b(?:card\s*holder(?:\s*name)?|name)\b|持卡人姓名|持卡人|姓名)\s*:?\s*([\p{L}.'-]+(?: +[\p{L}.'-]+)*)(?=\s*[,|;]|$)/iu.exec(rest);
+  if (holder && holder[1].length <= 120) {
+    billingName = holder[1];
+    remove(holder);
+  }
+  const remaining = rest
+    .replace(/\b(?:card\s*number|card|number|exp(?:iry|iration)?(?:\s*date)?|valid\s*thru)\b/gi, ' ')
+    .replace(/(?:信用卡号|银行卡号|卡号|有效期|到期日|到期)/g, ' ')
+    .replace(/[|,/:;；]+/g, ' ').trim();
+  if (expiry && !cvc && /^\d{3,4}$/.test(remaining)) cvc = remaining;
+  // With no slash, MMYY is only unambiguous alongside a separate code.
+  if (!expiry) {
+    const pair = /^(0[1-9]|1[0-2])(\d{2})\s+(\d{3,4})$/.exec(remaining);
+    if (pair && !cvc) {
+      expiry = pair[1] + '/' + pair[2];
+      cvc = pair[3];
     }
   }
-
-  // 3. Locate CVC (3 or 4 standalone digits).
-  let cvc = '';
-  const isAmex = chosenCard && /^3[47]/.test(chosenCard.digits);
-  const labeledCvc = /(?:cvc|cvv|cvv2|csc|安全码|校验码)\s*[:：]?\s*(\d{3,4})(?!\d)/i.exec(rest);
-  if (labeledCvc) {
-    cvc = labeledCvc[1];
-    rest = `${rest.slice(0, labeledCvc.index)} | ${rest.slice(labeledCvc.index + labeledCvc[0].length)}`;
-  } else {
-    const tokens = [...rest.matchAll(/(?<!\d)(\d{3,4})(?!\d)/g)]
-      .filter(match => !/^20[2-5]\d$/.test(match[1]));
-    const preferred = tokens.find(match => match[1].length === (isAmex ? 4 : 3)) || tokens[0];
-    if (preferred) {
-      cvc = preferred[1];
-      rest = `${rest.slice(0, preferred.index)} | ${rest.slice(preferred.index + preferred[0].length)}`;
-    }
-  }
-
-  // 4. Optional cardholder name (Latin name tokens after stripping field labels).
-  const cleanedName = rest
-    .replace(/\b(?:card\s*number|card|number|exp(?:iry|iration)?(?:\s*date)?|valid\s*thru|cvc|cvv|cvv2|csc|name|cardholder|holder)\b/gi, ' ')
-    .replace(/(?:信用卡号|银行卡号|卡号|有效期|到期日|到期|安全码|校验码|持卡人姓名|持卡人|姓名)/g, ' ')
-    .replace(/[|,/:：;；]+/g, ' ')
-    .trim();
-  const nameMatch = /([A-Za-z][A-Za-z.'-]*(?:\s+[A-Za-z][A-Za-z.'-]*)+)/.exec(cleanedName);
-  const billingName = nameMatch ? nameMatch[1].replace(/\s+/g, ' ').trim().slice(0, 200) : '';
-
-  if (!chosenCard && !expiry && !cvc) return null;
-  return {
-    cardNumber: chosenCard ? formatCardDigits(chosenCard.digits) : '',
-    expiry,
-    cvc,
-    billingName,
-  };
+  return {cardNumber:formatCardDigits(chosenCard.digits),expiry,cvc,billingName};
 }

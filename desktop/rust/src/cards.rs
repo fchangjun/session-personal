@@ -125,8 +125,8 @@ fn expiry(value: &Value, now: Option<OffsetDateTime>) -> Result<String, Value> {
     Ok(format!("{month:02}/{:02}", year % 100))
 }
 
-pub fn normalize(input: &Value) -> Result<(Card, Value), Value> {
-    let digits = number(&input["cardNumber"])?;
+fn checked_number(raw: &Value) -> Result<String, Value> {
+    let digits = number(raw)?;
     let sum: u32 = digits
         .bytes()
         .rev()
@@ -143,6 +143,26 @@ pub fn normalize(input: &Value) -> Result<(Card, Value), Value> {
     if sum == 0 || !sum.is_multiple_of(10) {
         return Err(invalid("请检查信用卡号。"));
     }
+    Ok(digits)
+}
+
+// The eye control is the only IPC path that can return a stored number.
+// Construct a new response; do not forward the backing profile or worker reply.
+pub fn reveal(raw: &Value, shown: &Value) -> Reply {
+    let digits = checked_number(raw)?;
+    expiry(&shown["expiry"], Some(OffsetDateTime::now_utc()))?;
+    if shown["last4"] != digits[digits.len() - 4..] || shown["brand"] != brand(&digits) {
+        return Err(bad_card());
+    }
+    Ok(json!({"cardNumber": digits}))
+}
+
+pub fn bad_card() -> Value {
+    issue("CARD_MISSING", "卡片已移除或资料已变化，请重新选择。")
+}
+
+pub fn normalize(input: &Value) -> Result<(Card, Value), Value> {
+    let digits = checked_number(&input["cardNumber"])?;
     let cvc = input["cvc"].as_str().unwrap_or("").trim();
     if !(3..=4).contains(&cvc.len()) || !cvc.bytes().all(|b| b.is_ascii_digit()) {
         return Err(invalid("请填写 3 或 4 位安全码。"));
@@ -194,6 +214,23 @@ pub fn restore(input: &mut Value, id: &str) -> Result<(), Value> {
     input["cardNumber"] = card["cardNumber"].clone();
     input["expiry"] = card["expiry"].clone();
     Ok(())
+}
+pub fn legacy_number(shown: &Value, email: &str) -> Reply {
+    legacy_number_from(legacy_rows()?, shown, email)
+}
+fn legacy_number_from(rows: Vec<Value>, shown: &Value, email: &str) -> Reply {
+    let id = shown["id"]
+        .as_str()
+        .and_then(|id| id.strip_prefix("legacy-"))
+        .ok_or_else(bad_card)?;
+    let mut matches = rows.into_iter().filter(|row| row["id"] == id);
+    let mut row = matches.next().ok_or_else(bad_card)?;
+    // A stale picker must not silently switch to another profile. This also
+    // rejects ambiguous IDs and removed verified-account matches.
+    if matches.next().is_some() || masked(&row, email)? != *shown {
+        return Err(bad_card());
+    }
+    Ok(row["cardNumber"].take())
 }
 fn masked(row: &Value, email: &str) -> Reply {
     let id = row["id"]
@@ -284,6 +321,34 @@ mod tests {
             v["billing"]["city"] = json!(bad);
             assert!(normalize(&v).is_err());
         }
+    }
+    #[test]
+    fn reveal_requires_an_unchanged_unique_valid_profile() {
+        let row = sample();
+        let email = "lin@example.test";
+        let shown = masked(&row, email).unwrap();
+        let from = |rows| legacy_number_from(rows, &shown, email);
+        let raw = from(vec![row.clone()]).unwrap();
+        assert_eq!(
+            reveal(&raw, &shown).unwrap(),
+            json!({"cardNumber":"4242424242424242"})
+        );
+        assert!(from(vec![]).is_err());
+        assert!(from(vec![row.clone(), row.clone()]).is_err());
+        let mut changed = row;
+        changed["billing"]["line1"] = json!("Changed");
+        assert!(from(vec![changed]).is_err());
+        for value in [
+            "4242",
+            "4111111111111111",
+            "4242424242424243",
+            "4242424242424242 cvc",
+        ] {
+            assert!(reveal(&json!(value), &shown).is_err());
+        }
+        let mut expired = shown;
+        expired["expiry"] = json!("01/01");
+        assert!(reveal(&raw, &expired).is_err());
     }
     #[test]
     fn references_require_personal_details_before_prefill() {

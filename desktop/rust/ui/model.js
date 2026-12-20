@@ -26,18 +26,12 @@ export function completeNode(c, savedPassword) {
     c.username.trim() && (c.password || savedPassword) && Number.isInteger(c.width) &&
     c.width >= 640 && c.width <= 3840 && Number.isInteger(c.height) && c.height >= 480 && c.height <= 2160);
 }
-export function completeCard(input, saved) {
-  const b = input.billing;
-  return !!((saved || (/^\d{12,19}$/.test(input.cardNumber.replace(/[\s-]/g, '')) &&
-    !isExpired(input.expiry))) &&
-    /^\d{3,4}$/.test(input.cvc) && b.name && b.country && b.line1 && b.city &&
-    (!['US','CA'].includes(b.country) || b.region) && (!['US','CA','GB'].includes(b.country) || b.postalCode));
-}
 export function isExpired(expiry, now = new Date()) {
   const parts = /^(0[1-9]|1[0-2])\/(\d{2}|\d{4})$/.exec(expiry);
   if (!parts) return true;
   const year = Number(parts[2]) + (parts[2].length === 2 ? 2000 : 0);
-  return year < now.getFullYear() || (year === now.getFullYear() && Number(parts[1]) < now.getMonth() + 1);
+  return year > now.getUTCFullYear() + 30 || year < now.getUTCFullYear() ||
+    (year === now.getUTCFullYear() && Number(parts[1]) < now.getUTCMonth() + 1);
 }
 export function formatCard(value) {
   const digits = value.replace(/\D/g, '').slice(0,19);

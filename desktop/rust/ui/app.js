@@ -2,7 +2,7 @@ import addressExamples from './us-address-examples.js';
 import { parseCardText, passesLuhn } from './card-parser.js';
 import billingRegions from './us-billing-regions.js';
 import { inspectSessionInput } from './session-input.js';
-import { plans, planName, defaultPlan, addressKeys, labels, countryName, countries, copyAddress, completeNode, completeCard, isExpired, formatCard, formatExpiry } from './model.js';
+import { plans, planName, defaultPlan, addressKeys, labels, countryName, countries, copyAddress, completeNode, isExpired, formatCard, formatExpiry } from './model.js';
 
 const $ = id => document.getElementById(id);
 const all = selector => [...document.querySelectorAll(selector)];
@@ -28,6 +28,7 @@ function icon(id) {
 }
 all('[data-icon]').forEach(el => el.prepend(icon(el.dataset.icon)));
 const pages = ['network','identity','pricing','payment'];
+const cardPlaceholder = $('cardNumber').placeholder;
 const { states } = billingRegions;
 const stateNames = { OR:'俄勒冈州', DE:'特拉华州', MT:'蒙大拿州', NH:'新罕布什尔州' };
 const S = {
@@ -79,8 +80,9 @@ function status(message, kind = '', action = null, label = '') {
   $('inlineAction').onclick = action;
   show('inlineAction', !!action);
 }
+function checkoutDone() { return ['checkout_ready','checkout_open'].includes(S.outcome); }
 function hint() {
-  if (S.busy || S.awaiting || S.outcome) return;
+  if (S.busy || S.awaiting || checkoutDone()) return;
   switch (S.step) {
     case 1:
       status(S.networkMode === 'local' ? '如已开启系统代理或 VPN，Chrome 会沿用当前网络设置。' :
@@ -96,14 +98,9 @@ function hint() {
         S.plan ? '已选择 ' + planName(S.plan) + '，付款前请在官网核对价格。' : '请选择要开通的个人套餐。');
       break;
     case 4: {
-      const digits = val('cardNumber').replace(/\D/g,'');
-      if (!S.selected?.id && val('rawCard')) return status('请点击「识别填入」并核对卡片信息。');
-      if (!S.selected?.id && digits.length >= 12 && !passesLuhn(digits)) return status('请检查信用卡号。','error');
-      if (!S.selected?.id && val('expiry').length >= 5 && isExpired(val('expiry'))) return status('请检查信用卡有效期。','error');
-      if (usesExample()) return status('这是公共场所的参考地址，请改为本人在发卡行登记的地址。');
-      if (S.selected && !val('cvc')) return status('请填写本次安全码，已存卡片不会保存安全码。');
-      if (['US','CA'].includes(val('country')) && !val('region')) return status('请填写账单地址的州或省。');
-      if (['US','CA','GB'].includes(val('country')) && !val('postalCode')) return status('请填写账单地址的邮编。');
+      const issue = paymentIssue();
+      if (issue) return status(issue.message);
+      if (S.outcome === 'checkout_attention') return status('资料已补齐，可以重新预填，也可以在官网手动补充。','',safe(() => ask('focus')),'查看窗口');
       status('自动选择 ' + planName(S.plan) + ' 并填写资料，付款由你在官网确认。');
     }
   }
@@ -128,6 +125,7 @@ function button(title, fn, cls) {
   return el;
 }
 function dialog(title, ...items) {
+  hideCardDetails();
   txt('sheetTitle', title);
   $('sheetContent').replaceChildren(...items);
   if (!$('sheet').open) $('sheet').showModal();
@@ -155,7 +153,43 @@ function usesExample() {
   const examples = state[Object.keys(state).find(name => name.toLowerCase() === city)];
   return examples?.some(sample => sample.line1.toLowerCase() === val('line1').toLowerCase()) || false;
 }
-function cardData() { return { cardNumber: val('cardNumber'), expiry: val('expiry'), cvc: val('cvc'), billing: billing() }; }
+function cardData() {
+  const details = { cvc: val('cvc'), billing: billing() };
+  // A saved card is always resolved by ID in Rust, even while it is visible.
+  if (!S.selected) Object.assign(details,{cardNumber:val('cardNumber'),expiry:val('expiry')});
+  return details;
+}
+// A single validation path drives the hint, focus target and prefill gate.
+function paymentIssue() {
+  if (usesExample()) return {id:'line1',reference:true,message:'请将示例改成你在发卡行登记的街道和门牌号。',action:'修改街道地址'};
+  if (S.selected) {
+    if (isExpired(S.selected.expiry)) return {id:'chooseCard',message:'卡片已过期，请更换卡片。'};
+  } else {
+    if (!passesLuhn(val('cardNumber').replace(/[\s-]/g,''))) {
+      return {id:'cardNumber',message:val('cardNumber') ? '请检查卡号是否完整、正确。' : '请填写卡号，或选择已存卡片。'};
+    }
+    if (isExpired(val('expiry'))) return {id:'expiry',message:'请填写正确且未过期的有效期（月/年）。'};
+  }
+  if (!/^\d{3,4}$/.test(val('cvc'))) {
+    return {id:'cvc',message:S.outcome === 'checkout_attention' ? '重新预填前，请再次输入 3 或 4 位安全码。' :
+      '请填写 3 或 4 位安全码。安全码不会保存。',action:'填写安全码'};
+  }
+  for (const id of ['name','country','region','city','postalCode','line1']) {
+    if (val(id)) continue;
+    if (id === 'region' && !['US','CA'].includes(val('country'))) continue;
+    if (id === 'postalCode' && !['US','CA','GB'].includes(val('country'))) continue;
+    return {id,message:'请填写' + labels[id] + '。'};
+  }
+  return null;
+}
+function focusIssue(issue) {
+  const menu = {region:'usRegion',city:'usCity',postalCode:'usPostalCode'};
+  const field = $(!$('usFields').hidden && menu[issue.id] ? menu[issue.id] : issue.id);
+  status(issue.message,'error');
+  if (field.matches('input,select')) field.setAttribute('aria-invalid','true');
+  field.focus();
+  if (issue.reference) field.select();
+}
 // Keep the draft in the textarea only. Never include it or a JSON parse
 // exception (which can quote the source) in a status message.
 function inspectDraft() {
@@ -187,24 +221,29 @@ function refresh() {
   const locked = busy || !!S.awaiting;
   const waitingForAccount = S.awaiting === 'account';
   const validDraft = S.step === 2 && !S.account && updateTokenFormat(locked);
-  const done = ['checkout_ready','checkout_open'].includes(S.outcome);
+  const done = checkoutDone();
+  const editing = S.step === 4 && !done && !locked;
+  if (!editing) hideCardDetails();
+  const issue = editing ? paymentIssue() : null;
+  show('referenceHint',!!issue?.reference);
   const digits = val('cardNumber').replace(/\D/g,'');
   const brand = /^4/.test(digits) ? 'VISA' : /^3[47]/.test(digits) ? 'AMEX' : /^5[1-5]/.test(digits) ? 'Mastercard' : '';
-  $('cardMask').replaceChildren(digits ? '••••  ••••  ••••  ' + digits.slice(-4) : '', create('strong',brand));
+  $('cardMask').replaceChildren(digits ? maskedNumber(digits.slice(-4)) : '', create('strong',brand));
+  $('cardEye').disabled = !editing || (!S.selected && !digits);
+  $('cvcEye').disabled = !editing || !val('cvc');
   const label = ['', local ? '继续验证账号' : '测试连接并继续', S.account ? '选择个人套餐' : '验证账号', '继续填写付款资料',
-    done ? '返回浏览器' : S.outcome ? '重新预填' : '前往订阅'];
+    done ? '返回浏览器' : issue ? issue.action || '补全付款资料' : S.outcome ? '重新预填' : '前往订阅'];
   const busyText = { test:'正在测试连接', login:'正在验证账号', fill:'正在准备结账页', recheck:'正在重新检查', stop:'正在清理会话', parse:'正在识别', load:'正在加载' };
   let enabled = S.ready && !busy;
   if (enabled && !S.awaiting) {
     if (S.step === 1) enabled = S.chrome && (local || (!S.invalidPaste && completeNode(networkData(), S.useSaved)));
     if (S.step === 2) enabled = S.tested && !!(S.account || validDraft);
     if (S.step === 3) enabled = !!S.account && !!S.plan;
-    if (S.step === 4) enabled = !!S.account && !!S.plan &&
-      (done || (!usesExample() && !val('rawCard') && (S.selected?.id || passesLuhn(digits)) && completeCard(cardData(), !!S.selected?.id)));
+    if (S.step === 4) enabled = !!S.account && !!S.plan;
   }
   $('next').disabled = !enabled;
   txt('nextText', busy ? busyText[S.busy] : waitingForAccount ? '重新检查登录' : S.awaiting ? '已完成验证，重新检查' : label[S.step]);
-  $('nextIcon').replaceChildren(busy ? create('span', '', 'spinner') : icon(S.step === 4 ? 'open' : 'arrow'));
+  $('nextIcon').replaceChildren(busy ? create('span', '', 'spinner') : icon(S.step === 4 && !issue ? 'open' : 'arrow'));
   show('back', S.step > 1);
   txt('back', done || S.awaiting ? '结束本次会话' : '上一步');
   $('back').disabled = busy;
@@ -224,8 +263,9 @@ function refresh() {
   show('accountWait',waitingForAccount);
   $('viewAccountWindow').disabled = busy;
   $('token').disabled = $('getToken').disabled = $('tokenPaste').disabled = locked || !!S.account;
-  for (const el of all('#payment input,#payment select,#chooseCard,#parseCard,#manual,#editAddress,#toggleRegion,#references')) {
+  for (const el of all('#payment input,#payment select,#chooseCard,#manual,#toggleRegion,#references')) {
     el.disabled = locked || done;
+    if (!issue || el.id !== issue.id) el.removeAttribute('aria-invalid');
   }
   $('usCity').disabled ||= !val('usRegion');
   $('usPostalCode').disabled ||= !val('usCity');
@@ -256,22 +296,22 @@ function goto(step) {
   $(pages[step-1]).querySelector('h1').focus({ preventScroll: true });
 }
 function clearCard() {
+  hideCardDetails();
   S.selected = null;
-  S.outcome = '';
   S.changed = false;
-  for (const id of ['rawCard','cardNumber','expiry','cvc']) set(id);
+  for (const id of ['cardNumber','expiry','cvc']) set(id);
   $('rememberCard').checked = false;
-  $('cardNumber').placeholder = '0000 0000 0000 0000';
+  $('cardNumber').placeholder = cardPlaceholder;
   $('expiry').placeholder = 'MM/YY';
-  $('addressSummary').replaceChildren();
-  $('addressPreset').replaceChildren(new Option('填写发卡行登记地址', ''));
   setAddress();
-  show('newCard'); show('savedCard',false); show('nameField'); show('expiryField');
-  show('billingFields'); show('addressSummary',false); show('editAddress',false);
+  show('cardNumber'); show('savedCard',false);
+  $('expiry').readOnly = false;
+  txt('numberLabel','卡号');
   txt('chooseCard','选择已存卡'); txt('cvcLabel','安全码'); txt('saveText','保存卡号和账单地址');
-  txt('cardName',''); txt('cardInfo',''); txt('cardUsage','');
+  txt('cardName',''); showUsage();
 }
 function clearIdentity() {
+  S.outcome = '';
   clearCard();
   S.active = false;
   S.awaiting = '';
@@ -444,6 +484,62 @@ function renderPlans() {
   }
 }
 function cardTitle(card) { return card.brand + '  •••• ' + card.last4; }
+function maskedNumber(last4) { return '••••  ••••  ••••  ' + last4; }
+
+// Keep a revealed saved number only in its visible text node. Closing the
+// view also invalidates any response still on the way from the native host.
+let revealRequest = 0;
+const revealTimers = new Map();
+function setVisible(eye, visible) {
+  const control = $(eye);
+  const label = (visible ? '隐藏' : '显示') + (eye === 'cardEye' ? '完整卡号' : '本次安全码');
+  control.setAttribute('aria-pressed',String(visible));
+  control.setAttribute('aria-label',label);
+  control.title = label;
+  control.replaceChildren(icon(visible ? 'eye' : 'hidden'));
+  clearTimeout(revealTimers.get(eye));
+  revealTimers.delete(eye);
+  if (visible) revealTimers.set(eye,setTimeout(() => setVisible(eye,false),15000));
+  if (eye === 'cvcEye') {
+    $('cvc').type = visible ? 'text' : 'password';
+  } else {
+    if (!visible) {
+      ++revealRequest;
+      control.removeAttribute('aria-busy');
+      txt('cardName',S.selected ? maskedNumber(S.selected.last4) : '');
+    }
+    $('cardNumber').type = visible && !S.selected ? 'text' : 'password';
+  }
+}
+function hideCardDetails() {
+  if (revealTimers.has('cardEye') || $('cardEye').hasAttribute('aria-busy')) setVisible('cardEye',false);
+  if (revealTimers.has('cvcEye')) setVisible('cvcEye',false);
+}
+click('cardEye',async () => {
+  const eye = $('cardEye');
+  if (revealTimers.has('cardEye') || eye.hasAttribute('aria-busy')) return setVisible('cardEye',false);
+  const card = S.selected;
+  if (!card) return setVisible('cardEye',true);
+  const request = ++revealRequest;
+  eye.setAttribute('aria-busy','true');
+  try {
+    const result = await ask('revealCard',{id:card.id});
+    if (request !== revealRequest || card !== S.selected) return;
+    if (!/^\d{12,19}$/.test(result?.cardNumber) || !result.cardNumber.endsWith(card.last4)) {
+      throw new Error('卡片信息已变化，请重新选择。');
+    }
+    txt('cardName',formatCard(result.cardNumber));
+    setVisible('cardEye',true);
+  } catch (error) {
+    if (request === revealRequest) failure(error);
+  } finally {
+    if (request === revealRequest) eye.removeAttribute('aria-busy');
+  }
+});
+click('cvcEye',() => setVisible('cvcEye',!revealTimers.has('cvcEye')));
+window.addEventListener('blur',hideCardDetails);
+document.addEventListener('visibilitychange',() => { if (document.hidden) hideCardDetails(); });
+window.sessionBlurred = hideCardDetails;
 function cardAddress(card) {
   return [card.billing.line1,card.billing.city].filter(Boolean).join(' · ');
 }
@@ -469,9 +565,6 @@ function showUsage() {
   const previous = usage(S.selected);
   txt('cardUsage',previous?.text || '');
   show('cardUsage',!!previous);
-  txt('lastUsed',previous?.confirmed ? '已核实订阅' :
-    S.selected?.id === S.last?.cardId ? '上次使用' : '本账号用过');
-  show('lastUsed',!!previous);
 }
 // The reference list is local and never replaces a saved profile on selection.
 // Use native selects to keep keyboard navigation available in WebKit.
@@ -499,12 +592,8 @@ function openReferences() {
       const choice = button('',() => {
         dismiss();
         setAddress({country:'US',region:state,city:locality,postalCode:row.postalCode,line1:row.line1,name:val('name')});
-        // Show normal text fields immediately so the user can edit any part.
-        showLocation(false);
-        set('addressPreset','');
         $('rememberCard').checked = false;
         S.changed = true;
-        editAddress(true);
         refresh(); hint();
         $('line1').focus();
         $('line1').select();
@@ -515,7 +604,7 @@ function openReferences() {
       choice.append(text,create('span','填入','badge blue'));
       items.append(choice);
     }
-    if (!items.childElementCount) items.append(create('p','这里暂无可核对的公共地址。可在「美国 · 按州、城市和邮编选择」中填写自己的地址。'));
+    if (!items.childElementCount) items.append(create('p','这里暂无参考地址，请返回账单地址手动填写。'));
   };
   const populate = () => {
     const state = region.value;
@@ -534,45 +623,20 @@ function openReferences() {
 }
 click('references',openReferences);
 
-function addressPicker() {
-  const select = $('addressPreset');
-  const previous = select.value;
-  const options = [new Option('填写发卡行登记地址',''),new Option('美国 · 按州、城市和邮编选择','us')];
-  const ids = new Set();
-  for (const card of [S.selected, ...S.cards, ...S.legacy]) {
-    if (!card?.id || ids.has(card.id)) continue;
-    ids.add(card.id);
-    const label = card.id === S.selected?.id ? '该卡上次使用的地址' :
-      (usage(card) ? '本账号 · ' : '') + '尾号 ' + card.last4 + ' · ' + cardAddress(card);
-    options.push(new Option(label,card.id));
-  }
-  select.replaceChildren(...options);
-  select.value = previous || S.selected?.id || '';
-  if (select.selectedIndex === -1) select.value = '';
-}
-function editAddress(open) {
-  show('billingFields',open);
-  show('addressSummary',!open);
-  show('editAddress',!open);
-  show('nameField',open);
-  if (open) return;
-  const address = billing();
-  $('addressSummary').replaceChildren();
-  for (const key of addressKeys.filter(k => k !== 'name' && address[k])) {
-    const row = create('div',null,'summaryRow');
-    const copy = button('',() => copyBilling(key));
-    copy.setAttribute('aria-label','复制' + labels[key]);
-    copy.append(icon('copy'));
-    row.append(create('span',labels[key]),create('span',copyAddress(address,key)),copy);
-    $('addressSummary').append(row);
-  }
-}
 // The ordinary address fields are the single source for copying, validation and saving.
 // The three US menus write through to them, including five-digit ZIPs that begin with 0.
-for (const state of states) {
-  $('usRegion').add(new Option(state.code + ' · ' + stateNames[state.code] + ' · ' + state.name,state.code));
+function fillRegions(region) {
+  const state = states.find(s => [s.code,s.name.toUpperCase()].includes(region.toUpperCase()));
+  const list = $('usRegion');
+  list.replaceChildren(new Option('选择州',''),...states.map(s =>
+    new Option(s.code + ' · ' + stateNames[s.code] + ' · ' + s.name,s.code)));
+  // A saved US address can be outside the bundled directory. Keep its
+  // original choices, without adding them to another state or city.
+  if (region && !state) list.add(new Option(region,region));
+  set('usRegion',state?.code || region);
+  set('region',val('usRegion'));
+  return state;
 }
-$('usRegion').prepend(new Option('选择州',''));
 function fillPostalCodes(city, postalCode = '') {
   const codes = city?.postalCodes || [];
   $('usPostalCode').replaceChildren(new Option(city ? '选择邮编' : '先选城市',''),...codes.map(zip => new Option(zip,zip)));
@@ -591,9 +655,7 @@ function fillCities(state, city = '', postalCode = '') {
 }
 function showLocation(useMenu = true) {
   const us = val('country') === 'US';
-  const region = val('region').toUpperCase();
-  const state = states.find(s => s.code === region || s.name.toUpperCase() === region);
-  const menu = us && useMenu && (!region || !!state);
+  const menu = us && useMenu;
   show('toggleRegion',us);
   txt('toggleRegion',menu ? '手动填写地区' : '按州选择');
   show('usFields',menu);
@@ -605,8 +667,7 @@ function showLocation(useMenu = true) {
     $('usPostalCode').replaceChildren();
     return;
   }
-  set('usRegion',state?.code);
-  set('region',val('usRegion'));
+  const state = fillRegions(val('region'));
   fillCities(state,val('city'),val('postalCode'));
 }
 function clearStreet() {
@@ -615,7 +676,6 @@ function clearStreet() {
 function updateLocation() {
   S.changed = true;
   if (S.selected?.id) $('rememberCard').checked = false;
-  set('addressPreset',$('usFields').hidden ? '' : 'us');
   refresh(); hint();
 }
 $('country').addEventListener('change', () => {
@@ -625,24 +685,21 @@ $('country').addEventListener('change', () => {
   updateLocation();
 });
 $('usFields').addEventListener('change',event => {
-  const state = states.find(item => item.code === val('usRegion'));
   if (event.target.id === 'usRegion') {
-    set('region',val('usRegion'));
-    fillCities(state);
+    fillCities(fillRegions(val('usRegion')));
+    clearStreet();
   } else if (event.target.id === 'usCity') {
+    const state = states.find(item => item.code === val('usRegion'));
     set('city',val('usCity'));
     fillPostalCodes(state?.cities.find(item => item.name === val('usCity')));
+    clearStreet();
   } else set('postalCode',val('usPostalCode'));
-  clearStreet();
   updateLocation();
 });
 click('toggleRegion',() => {
   const menu = $('usFields').hidden;
-  if (menu && val('region') && !states.some(s => [s.code,s.name.toUpperCase()].includes(val('region').toUpperCase()))) {
-    return toast('当前州不在四州列表里。请在地址下拉中选择「美国 · 按州、城市和邮编选择」。');
-  }
   showLocation(menu);
-  updateLocation();
+  refresh(); hint();
   $(menu ? 'usRegion' : 'region').focus();
 });
 function setAddress(address) {
@@ -653,24 +710,21 @@ function setAddress(address) {
   }
   showLocation();
 }
-function updateCardInfo() {
-  if (S.selected) txt('cardInfo',[val('name'),'有效期 ' + S.selected.expiry].filter(Boolean).join(' · '));
-}
 function selectCard(card) {
   clearCard();
   S.selected = card;
-  addressPicker();
   if (card) {
     setAddress(card.billing);
-    show('newCard',false); show('savedCard'); show('expiryField',false);
-    txt('cardName',cardTitle(card));
-    updateCardInfo();
+    show('cardNumber',false); show('savedCard');
+    txt('numberLabel',card.brand + ' 卡号');
+    txt('cardName',maskedNumber(card.last4));
+    set('expiry',card.expiry);
+    $('expiry').readOnly = true;
     txt('chooseCard','更换卡片'); txt('cvcLabel','本次安全码');
     const legacy = card.id.startsWith('legacy-');
     txt('saveText',legacy ? '另存卡号和账单地址' : '记住卡号和账单地址');
     showUsage();
     $('rememberCard').checked = !legacy && card.id === S.last?.cardId;
-    editAddress(false);
   }
   refresh(); hint();
   if (S.step === 4) $(card ? 'cvc' : 'cardNumber').focus({ preventScroll:true });
@@ -704,23 +758,12 @@ function chooseCard() {
     S.legacy = await ask('legacy');
     S.legacyLoaded = S.matchesLoaded = true;
     if (!S.legacy.length) { dialog('旧版卡片',create('p','没有找到旧版保存的卡片。'),button('返回选择',chooseCard)); return; }
-    addressPicker(); chooseCard();
+    chooseCard();
   }));
   dialog('选择信用卡',...items);
   $('sheetContent').querySelector('.picker.chosen')?.focus();
 }
 click('chooseCard',chooseCard);
-click('editAddress', () => { editAddress(true); $('line1').focus(); });
-$('addressPreset').addEventListener('change', () => {
-  const id = val('addressPreset');
-  const next = [...S.cards,...S.legacy].find(card => card.id === id);
-  const name = val('name');
-  const address = id === 'us' ? {country:'US'} : next?.billing;
-  setAddress({...address,name:name || next?.billing.name || ''});
-  if (S.selected?.id) $('rememberCard').checked = false;
-  S.changed = true;
-  editAddress(true); refresh(); hint();
-});
 async function copyBilling(key) {
   const text = copyAddress(billing(),key);
   if (!text || (!key && !addressKeys.some(k => k !== 'country' && val(k)))) {
@@ -734,37 +777,41 @@ all('[data-copy]').forEach(el => el.addEventListener('click',safe(event => {
   event.preventDefault();
   return copyBilling(el.dataset.copy);
 })));
-function parseCard(raw) {
-  set('rawCard');
-  const parsed = parseCardText(raw);
-  const previous = val('cardNumber').replace(/\D/g,'');
-  S.changed = true;
-  if (!parsed?.cardNumber) {
-    for (const field of ['cardNumber','expiry','cvc']) set(field);
-    if (previous) set('name');
-    refresh();
-    return status('未能识别唯一的卡号，请只粘贴一张卡或手动填写。','error');
+$('cardNumber').addEventListener('paste',event => {
+  const raw = event.clipboardData?.getData('text/plain') || '';
+  const digits = raw.replace(/[\s-]/g,'');
+  // Let WebKit handle edits to a few digits, including a partial selection.
+  if (!raw || /^\d{1,11}$/.test(digits)) return;
+  event.preventDefault();
+  if (S.selected || S.busy || S.awaiting || checkoutDone()) return;
+  const parsed = /^\d{12,19}$/.test(digits) ? {cardNumber:formatCard(digits)} : parseCardText(raw);
+  const number = parsed?.cardNumber.replace(/\D/g,'');
+  if (!number || !passesLuhn(number)) {
+    return status('未找到唯一有效的卡号，原资料已保留。请只粘贴一张卡。','error');
   }
-  if (previous && previous !== parsed.cardNumber.replace(/\D/g,'')) set('name');
+  const previous = val('cardNumber').replace(/\D/g,'');
+  if (previous && previous !== number) {
+    set('expiry'); set('cvc'); set('name');
+    $('rememberCard').checked = false;
+  }
+  hideCardDetails();
   set('cardNumber',parsed.cardNumber);
-  set('expiry',parsed.expiry);
-  set('cvc',parsed.cvc);
-  set('name',parsed.billingName || val('name'));
-  refresh();
-  if (!passesLuhn(parsed.cardNumber.replace(/\D/g,''))) return status('请检查信用卡号。','error');
-  if (parsed.expiry && isExpired(parsed.expiry)) return status('请检查信用卡有效期。','error');
-  status('已识别卡片，请核对有效期、安全码与持卡人姓名。','ok');
-}
-$('rawCard').addEventListener('paste', event => { event.preventDefault(); parseCard(event.clipboardData.getData('text/plain')); });
-click('parseCard',async () => parseCard(val('rawCard') || await ask('paste')));
+  if (parsed.expiry) set('expiry',parsed.expiry);
+  if (parsed.cvc) set('cvc',parsed.cvc);
+  if (parsed.billingName) set('name',parsed.billingName);
+  S.changed = true;
+  refresh(); hint();
+  if (parsed.expiry || parsed.cvc || parsed.billingName) {
+    toast('已拆分卡片资料，请核对填入的各项。');
+  }
+});
 $('payment').addEventListener('input',event => {
   const el = event.target;
   if (el.tagName === 'SELECT') return;
   if (el.id === 'cardNumber') set(el.id,formatCard(el.value));
   if (el.id === 'expiry') set(el.id,formatExpiry(el.value));
   if (el.id === 'cvc') set(el.id,el.value.replace(/\D/g,''));
-  if (el.id === 'name') updateCardInfo();
-  if (addressKeys.includes(el.id) && el.id !== 'name') set('addressPreset',$('usFields').hidden ? '' : 'us');
+  if ((el.id === 'cardNumber' || el.id === 'cvc') && !el.value) hideCardDetails();
   if (S.selected?.id && addressKeys.includes(el.id)) $('rememberCard').checked = false;
   if (el.type !== 'checkbox') S.changed = true;
   el.removeAttribute('aria-invalid');
@@ -791,8 +838,8 @@ async function pricingNext() {
     if (S.storage) await overview();
     await loadAccountMatches();
     if (!S.selected && !S.changed) {
-      const previous = linkedCards().find(usage);
-      selectCard(previous && !isExpired(previous.expiry) ? previous : null);
+      const previous = linkedCards().find(card => usage(card) && !isExpired(card.expiry));
+      selectCard(previous || null);
     }
     goto(4);
   } finally {
@@ -938,11 +985,12 @@ async function handleState(state) {
         S.outcome = state.status;
         set('cvc');
         if (state.status === 'checkout_attention') {
-          status((state.error?.message || '部分资料未能预填。') + ' 可复制账单后在官网核对。','error',safe(() => ask('focus')),'查看窗口');
+          status((state.error?.message || '部分资料未能预填。') + ' 重新预填需再次输入安全码。','error',safe(() => ask('focus')),'查看窗口');
         } else {
           if (state.status === 'payment_action_required') S.outcome = 'checkout_open';
-          set('cardNumber'); set('expiry');
+          set('cardNumber');
           if (!S.selected) {
+            set('expiry');
             $('cardNumber').placeholder = '已清空卡号';
             $('expiry').placeholder = '已清空';
           }
@@ -991,6 +1039,8 @@ async function runJob(mode, op, data = {}) {
   }
 }
 function fill() {
+  const issue = paymentIssue();
+  if (issue) return focusIssue(issue);
   return runJob('fill','fill',{
     cardId:S.selected?.id, card:cardData(), remember:$('rememberCard').checked,
   });
@@ -1012,8 +1062,8 @@ async function stop(target) {
 }
 function goBack(target) {
   if (S.busy) return;
-  if (target !== 1 && (S.awaiting || ['checkout_ready','checkout_open'].includes(S.outcome))) target = 2;
-  if (target === 1 || S.awaiting || ['checkout_ready','checkout_open'].includes(S.outcome)) {
+  if (target !== 1 && (S.awaiting || checkoutDone())) target = 2;
+  if (target === 1 || S.awaiting || checkoutDone()) {
     if (S.active) return confirmAction('结束本次会话？','将关闭本次 Chrome 窗口并清空临时资料。请先确认官网操作已完成。','结束会话',() => stop(target));
     return stop(target);
   }
@@ -1048,7 +1098,7 @@ click('next',async () => {
     return runJob('login','login',{token,expectedEmail});
   }
   if (S.step === 3) return pricingNext();
-  if (['checkout_ready','checkout_open'].includes(S.outcome)) return ask('focus');
+  if (checkoutDone()) return ask('focus');
   return fill();
 });
 
@@ -1060,6 +1110,11 @@ async function overview() {
   S.visits = info.history.filter(item => email && item.email.trim().toLowerCase() === email);
   return info;
 }
+function reusableCard(item) {
+  if (S.step !== 4 || S.busy || S.awaiting || checkoutDone() || !item.cardId ||
+      S.account?.email.trim().toLowerCase() !== item.email.trim().toLowerCase()) return null;
+  return [...S.cards,...S.legacy].find(card => card.id === item.cardId && !isExpired(card.expiry));
+}
 async function history() {
   await loadAccountMatches();
   const records = await ask('records');
@@ -1070,7 +1125,15 @@ async function history() {
     const confirmed = item.source === 'subscription';
     text.append(create('strong',item.email),create('small',[date,item.plan ? planName(item.plan) : '',cardTitle(item)].filter(Boolean).join(' · ')),
       create('small',copyAddress(item.billing).split('\n').join(' · ')));
-    row.append(text,create('span',confirmed ? '旧版已订阅' : '成功预填','badge ' + (confirmed ? 'green' : 'blue')));
+    const actions = create('div',null,'historyActions');
+    actions.append(create('span',confirmed ? '旧版已订阅' : '成功预填','badge ' + (confirmed ? 'green' : 'blue')));
+    if (reusableCard(item)) actions.append(button('带入资料',() => {
+      const card = reusableCard(item);
+      if (!card) return toast('这条记录已不可用，请重新选择卡片。');
+      dismiss();
+      selectCard(card);
+    },'reuse'));
+    row.append(text,actions);
     return row;
   });
   const tools = create('div',null,'recordTools');
@@ -1080,7 +1143,7 @@ async function history() {
       S.last = null; S.visits = [];
       if (S.step === 4) {
         $('rememberCard').checked = false;
-        showUsage(); addressPicker();
+        showUsage();
       }
       await history();
     },true),'danger'));
@@ -1116,7 +1179,6 @@ async function manageCards() {
       await ask('removeCard',{id:card.id});
       await overview();
       if (S.selected?.id === card.id) selectCard(null);
-      else addressPicker();
       await manageCards();
     },true),'danger'));
     return row;
@@ -1173,7 +1235,6 @@ document.addEventListener('keydown', e => {
   if (e.target.matches('textarea') && !e.metaKey && !e.ctrlKey) return;
   e.preventDefault();
   if (e.target.id === 'nodeRaw' && val('nodeRaw')) return $('nodePaste').click();
-  if (e.target.id === 'rawCard' && val('rawCard')) return $('parseCard').click();
   if (!$('next').disabled) $('next').click();
 });
 async function boot(first = false) {

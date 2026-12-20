@@ -139,14 +139,21 @@
         <div class="columns">
           <div>
             <div class="row"><h2 data-icon="card">信用卡</h2><button id="chooseCard">选择已存卡</button></div>
-            <div id="newCard">
-              <div class="pasteBox cardPaste"><span data-icon="paste"></span><input type="password" id="rawCard" maxlength="600" placeholder="粘贴卡片信息" autocomplete="off" aria-label="粘贴卡片信息"><button id="parseCard">识别填入</button></div>
-              <label class="numberBox">卡号<input id="cardNumber" maxlength="23" autocomplete="off" placeholder="0000 0000 0000 0000" inputmode="numeric" spellcheck="false"><span aria-hidden="true" id="cardMask"></span></label>
+            <div id="numberField">
+              <div class="locationHeader"><label id="numberLabel" for="cardNumber">卡号</label><span id="cardUsage" hidden></span></div>
+              <div class="inner numberBox">
+                <input id="cardNumber" type="password" maxlength="23" autocomplete="off" placeholder="输入卡号，或粘贴整段卡片信息" inputmode="numeric" spellcheck="false">
+                <span aria-hidden="true" id="cardMask"></span>
+                <div id="savedCard" hidden><span id="cardName"></span></div>
+                <button type="button" id="cardEye" data-icon="hidden" aria-label="显示完整卡号" aria-pressed="false" title="显示完整卡号" disabled></button>
+              </div>
             </div>
-            <div id="savedCard" hidden><div class="row"><strong id="cardName"></strong><span id="lastUsed" class="badge blue">上次使用</span><i class="tick" data-icon="check"></i></div><div id="cardInfo"></div><div id="cardUsage" hidden></div></div>
             <div class="grid cardRow">
               <label id="expiryField">有效期<input id="expiry" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="MM/YY"></label>
-              <label><span id="cvcLabel">安全码</span><input id="cvc" type="password" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="CVC"></label>
+              <div><label id="cvcLabel" for="cvc">安全码</label><div class="inner">
+                <input id="cvc" type="password" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="CVC">
+                <button type="button" id="cvcEye" data-icon="hidden" aria-label="显示本次安全码" aria-pressed="false" title="显示本次安全码" disabled></button>
+              </div></div>
             </div>
             <label id="nameField">持卡人姓名<input id="name" autocomplete="off" spellcheck="false" maxlength="120" placeholder="与卡片上的姓名一致"></label>
             <div class="saveOptions"><label class="check"><input type="checkbox" id="rememberCard"><span id="saveText">保存卡号和账单地址</span></label><span class="muted">本地 JSON 明文保存，不含安全码</span></div>
@@ -154,7 +161,6 @@
           </div>
           <div>
             <div class="row"><h2 data-icon="pin">账单地址</h2><div class="right"><button id="references">参考地址</button><span class="divider"></span><button data-icon="copy" id="copyAll">复制全部</button></div></div>
-            <select id="addressPreset" aria-label="选择账单地址"><option value="">填写发卡行登记地址</option></select>
             <div id="billingFields">
               <div class="countryField">
                 <div class="locationHeader"><label for="country">国家或地区</label><button id="toggleRegion" hidden>手动填写地区</button></div>
@@ -167,7 +173,7 @@
                   <label>邮编<div class="inner"><select id="usPostalCode" aria-label="邮编"></select><button data-copy="postalCode" aria-label="复制邮编" data-icon="copy"></button></div></label>
                 </div>
               </div>
-              <label>街道地址<div class="inner"><input id="line1" maxlength="200" autocomplete="off" placeholder="街道、门牌号"><button data-copy="line1" aria-label="复制街道地址" data-icon="copy"></button></div></label>
+              <label>街道地址 <span id="referenceHint" hidden>公共场所示例，需修改</span><div class="inner"><input id="line1" maxlength="200" autocomplete="off" placeholder="街道、门牌号" aria-describedby="referenceHint"><button data-copy="line1" aria-label="复制街道地址" data-icon="copy"></button></div></label>
               <div class="grid" id="manualLocation">
                 <label>城市<div class="inner"><input id="city" maxlength="120" autocomplete="off"><button data-copy="city" aria-label="复制城市" data-icon="copy"></button></div></label>
                 <label>州 / 省<div class="inner"><input id="region" maxlength="120" autocomplete="off"><button data-copy="region" aria-label="复制州或省" data-icon="copy"></button></div></label>
@@ -177,7 +183,6 @@
                 <label>地址补充 <span class="muted">选填</span><div class="inner"><input id="line2" autocomplete="off" maxlength="200"><button data-copy="line2" aria-label="复制地址补充" data-icon="copy"></button></div></label>
               </div>
             </div>
-            <div id="addressSummary" hidden></div><button id="editAddress" hidden>编辑地址</button>
           </div>
         </div>
       </section>
