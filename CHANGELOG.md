@@ -2,6 +2,15 @@
 
 安装包和对应的源代码入口见 [GitHub Releases](https://github.com/fchangjun/session-personal/releases)。每次更新请先阅读该版本的系统要求和签名说明。
 
+## 1.2.0 · 公开预览 · 2026 年 12 月 20 日
+
+[下载这个版本的 Mac 安装包](https://github.com/fchangjun/session-personal/releases/tag/v1.2.0)　·　[安装与升级说明](docs/install.md)
+
+- 可以在卡号框粘贴单张卡的资料，核对识别出的有效期、安全码和持卡人。换贴另一张卡时会清空上一张卡的这三项资料。
+- 卡号和本次安全码可以分别查看，切换窗口或经过 15 秒后自动隐藏。
+- 在同一账号的「记录」中可以带入仍有效的已存卡和账单。美国账单地址会自动匹配州、城市和邮编，未收录的地区可以手动填写。
+- 改进套餐弹窗、网站验证后的重试和分步展开的付款表单。只恢复本次所选套餐对应的结账页，填写卡片时会检查输入框焦点。
+
 ## 1.1.0 · 公开预览 · 2026 年 12 月 18 日
 
 [下载这个版本的 Mac 安装包](https://github.com/fchangjun/session-personal/releases/tag/v1.1.0)　·　[安装与升级说明](docs/install.md)

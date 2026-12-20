@@ -10,9 +10,9 @@
 
 **最后一步，你亲自在 ChatGPT 官网确认付款。**
 
-### [↓ 下载 Session 1.1.0 · Mac 公开预览版 · Apple 芯片](https://github.com/fchangjun/session-personal/releases/download/v1.1.0/Session-1.1.0-macOS-arm64.dmg)
+### [↓ 下载 Session 1.2.0 · Mac 公开预览版 · Apple 芯片](https://github.com/fchangjun/session-personal/releases/download/v1.2.0/Session-1.2.0-macOS-arm64.dmg)
 
-[安装指南](docs/install.md)　·　[版本说明与校验值](https://github.com/fchangjun/session-personal/releases/tag/v1.1.0)　·　[已发布版本](https://github.com/fchangjun/session-personal/releases)　·　[更新记录](CHANGELOG.md)　·　[从源码运行](docs/development.md)
+[安装指南](docs/install.md)　·　[版本说明与校验值](https://github.com/fchangjun/session-personal/releases/tag/v1.2.0)　·　[已发布版本](https://github.com/fchangjun/session-personal/releases)　·　[更新记录](CHANGELOG.md)　·　[从源码运行](docs/development.md)
 
 Apple 芯片 Mac　·　macOS 14 及以上　·　需安装 Google Chrome　·　[仅限非商业使用](LICENSE)
 
@@ -38,7 +38,9 @@ Apple 芯片 Mac　·　macOS 14 及以上　·　需安装 Google Chrome　·�
 
 ## 上次这个账号，用的是哪张卡？
 
-选择保存后，下次核对到同一个邮箱，Session 会带回关联的卡片和账单地址。看一眼尾号，补上本次安全码，省掉再找一遍街道、城市和邮编的工夫。遇到需要手填的字段，也可以逐项复制。
+下次核对到同一个邮箱时，Session 会带回最近用过且未过期的已存卡和账单地址。想换一张卡，可以在「记录」中点击「带入资料」。请核对尾号并重新输入安全码。
+
+使用新卡时，可以在卡号框直接粘贴单张卡的资料，逐项核对识别结果。点击眼睛可临时查看卡号或本次安全码，切换窗口或经过 15 秒会自动隐藏。
 
 ![使用模拟资料展示按邮箱匹配的上次预填套餐、卡片尾号及可逐项复制的账单地址](docs/screenshots/billing.png)
 
