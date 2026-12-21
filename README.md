@@ -14,6 +14,8 @@
 
 **[↓ Apple 芯片版（arm64）](https://github.com/fchangjun/session-personal/releases/download/v1.3.2/Session-1.3.2-macOS-arm64.dmg)　·　[↓ Intel 版（x86_64）](https://github.com/fchangjun/session-personal/releases/download/v1.3.2/Session-1.3.2-macOS-x86_64.dmg)**
 
+**[▶ 观看完整视频教程（1 分 34 秒）](#视频教程)**　·　[下载 1080p 视频（MP4，16.3 MB）](https://github.com/fchangjun/session-personal/releases/download/v1.3.0/Session-1.3.0-Full-Tutorial-zh-CN.mp4)
+
 [安装指南](docs/install.md)　·　**[低价订阅焚决](docs/ph-subscription-guide/)**　·　[版本说明与校验值](https://github.com/fchangjun/session-personal/releases/tag/v1.3.2)　·　[已发布版本](https://github.com/fchangjun/session-personal/releases)　·　[更新记录](CHANGELOG.md)　·　[从源码运行](docs/development.md)
 
 macOS 14 及以上　·　在「苹果菜单 → 关于本机」查看芯片或处理器　·　[仅限非商业使用](LICENSE)
@@ -59,6 +61,22 @@ macOS 14 及以上　·　在「苹果菜单 → 关于本机」查看芯片或�
 
 > [!IMPORTANT]
 > 会话凭证可以用来访问账号，切勿发给他人。勾选保存后，节点密码、完整卡号、有效期和账单信息会按所选项目以明文写入本地 JSON。安全码每次重填。原来只存在钥匙串中的资料需要重新输入。[资料路径与清理方式](SECURITY.md)
+
+## 视频教程
+
+视频先对比 Plus 和 Pro 200 的历史月费，再用 **Session 1.3.0** 演示 Pro 200 的订阅流程。测试账单自动填好后，演示停在「已预填」，未提交付款。
+
+https://github.com/user-attachments/assets/419ea4ce-f852-4cb1-b633-69e8a99caea3
+
+点击播放器的音量按钮可听中文解说。也可以[单独打开视频](https://github.com/user-attachments/assets/419ea4ce-f852-4cb1-b633-69e8a99caea3)。
+
+| 时间 | 演示内容 |
+| --- | --- |
+| 00:00 | 对比美区与菲律宾区的 Plus 和 Pro 200 历史月费 |
+| 00:16 | 下载安装浏览器内核，连接菲律宾短期节点 |
+| 00:37 | 用测试 Token 登录，核对账号并选择 Pro 200 |
+| 00:55 | 填写测试卡资料，核对账单地址 |
+| 01:15 | 自动打开结账页、切换到银行卡表单并预填资料 |
 
 ## 下次更新去哪找？
 

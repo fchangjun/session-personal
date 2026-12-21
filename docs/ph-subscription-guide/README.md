@@ -256,7 +256,9 @@
 
 ## 开源工具
 
-> 这个流程可能比较长，准备一个开源工具大家后续可以直接使用，正在测试中
+> [▶ 观看 Session 完整视频教程（1 分 34 秒）](https://github.com/fchangjun/session-personal#视频教程)　·　[下载 1080p 视频](https://github.com/fchangjun/session-personal/releases/download/v1.3.0/Session-1.3.0-Full-Tutorial-zh-CN.mp4)
+>
+> 视频用 Session 1.3.0 演示安装内核、验证账号、选择 Pro 200 和自动预填测试账单，未提交付款。
 
 <p align="center">
   <a href="images/27.png"><img src="images/27.png" alt="订阅工具测试界面" width="860"></a><br>
