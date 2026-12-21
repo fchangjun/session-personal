@@ -1,7 +1,11 @@
 # Codex 菲区低价订阅焚决与保号攻略
 
+<p align="center">
+  <a href="#订阅价格参考">价格参考</a>　·　<a href="#充值前准备">准备清单</a>　·　<a href="#虚拟信用卡">虚拟卡</a>　·　<a href="#获取usdt">获取 USDT</a>　·　<a href="#订阅">订阅</a>　·　<a href="#保号">保号</a>　·　<a href="#开源工具">开源工具</a>
+</p>
+
 > [!NOTE]
-> 文中价格为当时的记录。截图仅供识别界面，请勿照抄账号、卡号或账单地址，也不要向截图中的收款地址转账。实际付款请使用本人的真实账单信息。
+> 点击截图可以查看原图。文中价格为当时的记录。截图仅供识别界面，请勿照抄账号、卡号或账单地址，也不要向截图中的收款地址转账。实际付款请使用本人的真实账单信息。
 
 > 千言万语汇成一句话： 一个叫Luke的天通苑美国俄勒冈州用户，在菲律宾旅游的时候订阅了一个GPTPRO 200刀账号
 > 刚好因为在菲律宾旅游导致ip也在，那就导致订阅gpt200的时候，只能用比索支付，所以你大概需要 9990 ph
@@ -26,7 +30,10 @@
 |Pro 200|$200|PHP 8,919.64|**¥944.37**|
 |Pro 500|$500|PHP 29,008.93|**¥3,071.32**|
 
-![各套餐的地区价格对比](images/01.png)
+<p align="center">
+  <a href="images/01.png"><img src="images/01.png" alt="各套餐的地区价格对比" width="860"></a><br>
+  <sub>各套餐的地区价格对比</sub>
+</p>
 
 *价格取自网站当前收录的 2026-10-13 快照，人民币按 2026-11-06 参考汇率估算；实际支付以结算页含税总额及支付渠道费用为准。*
 
@@ -52,17 +59,43 @@
 
 1. 进入首页后点击充值，选择合适的区块链主链，然后获取你的数字货币地址，并记住，我这里选择的是Tron链，后面需要往这个地址转U
 
-<img src="images/02.png" alt="MPChat 资产页的充值入口" width="256">
-<img src="images/03.png" alt="充值方式和可用网络" width="256">
-<img src="images/04.png" alt="充值地址所在页面，请勿向截图转账" width="256">
+<table align="center">
+  <thead>
+    <tr>
+      <th align="center">充值入口</th>
+      <th align="center">选择网络</th>
+      <th align="center">充值地址</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center"><a href="images/02.png"><img src="images/02.png" alt="MPChat 资产页的充值入口" width="248"></a></td>
+      <td align="center"><a href="images/03.png"><img src="images/03.png" alt="充值方式和可用网络" width="248"></a></td>
+      <td align="center"><a href="images/04.png"><img src="images/04.png" alt="充值地址所在页面，请勿向截图转账" width="248"></a></td>
+    </tr>
+  </tbody>
+</table>
 
 2. 点击首页右上角开卡，选择虚拟卡->云影卡-> 开卡
 
 > 每次开卡需要10刀的手续费，通过我的邀请链接你可以获得5刀返现
 
-<img src="images/05.png" alt="资产页右上角的开卡入口" width="256">
-<img src="images/06.png" alt="虚拟卡申请页面与开卡费用" width="256">
-<img src="images/07.png" alt="卡片信息和交易记录" width="256">
+<table align="center">
+  <thead>
+    <tr>
+      <th align="center">开卡入口</th>
+      <th align="center">卡种和费用</th>
+      <th align="center">卡片信息</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center"><a href="images/05.png"><img src="images/05.png" alt="资产页右上角的开卡入口" width="248"></a></td>
+      <td align="center"><a href="images/06.png"><img src="images/06.png" alt="虚拟卡申请页面与开卡费用" width="248"></a></td>
+      <td align="center"><a href="images/07.png"><img src="images/07.png" alt="卡片信息和交易记录" width="248"></a></td>
+    </tr>
+  </tbody>
+</table>
 
 到这里为止你就获得到了一张可以订阅任何国外AI的虚拟信用卡，苹果支付，谷歌支付，微信支付，GPT，Claude，Gemini都可以使用
 
@@ -74,11 +107,35 @@
 1. 通过链接下载注册安装欧易，完成真实的身份认证
 2. 找到c2c买币，可以使用支付宝微信，购买按照官方指引购买即可（区块链到账需要一些时间大约10min左右）
 
-<img src="images/08.png" alt="欧易首页的 C2C 入口" width="306">
-<img src="images/09.png" alt="币种与支付方式选项" width="306">
+<table align="center">
+  <thead>
+    <tr>
+      <th align="center">C2C 入口</th>
+      <th align="center">币种与付款方式</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center"><a href="images/08.png"><img src="images/08.png" alt="欧易首页的 C2C 入口" width="286"></a></td>
+      <td align="center"><a href="images/09.png"><img src="images/09.png" alt="币种与支付方式选项" width="286"></a></td>
+    </tr>
+  </tbody>
+</table>
 
-<img src="images/10.png" alt="订单数量和应付金额" width="306">
-<img src="images/11.png" alt="订单详情页" width="306">
+<table align="center">
+  <thead>
+    <tr>
+      <th align="center">数量与金额</th>
+      <th align="center">订单详情</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center"><a href="images/10.png"><img src="images/10.png" alt="订单数量和应付金额" width="286"></a></td>
+      <td align="center"><a href="images/11.png"><img src="images/11.png" alt="订单详情页" width="286"></a></td>
+    </tr>
+  </tbody>
+</table>
 
 3. 将U转入刚刚注册的虚拟MPChat平台
 
@@ -86,13 +143,39 @@
 > 2. 千万注意 转账地址要和虚拟信用卡平台的地址一致
 > 3. 等待时间10min左右
 
-<img src="images/12.png" alt="资产页的提币入口" width="256">
-<img src="images/13.png" alt="提取数字货币菜单" width="256">
-<img src="images/14.png" alt="资产选择页" width="256">
+<table align="center">
+  <thead>
+    <tr>
+      <th align="center">提币入口</th>
+      <th align="center">提取方式</th>
+      <th align="center">选择资产</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center"><a href="images/12.png"><img src="images/12.png" alt="资产页的提币入口" width="248"></a></td>
+      <td align="center"><a href="images/13.png"><img src="images/13.png" alt="提取数字货币菜单" width="248"></a></td>
+      <td align="center"><a href="images/14.png"><img src="images/14.png" alt="资产选择页" width="248"></a></td>
+    </tr>
+  </tbody>
+</table>
 
-<img src="images/15.png" alt="收款人类型" width="256">
-<img src="images/16.png" alt="可用网络与网络费用" width="256">
-<img src="images/17.png" alt="数量确认页面" width="256">
+<table align="center">
+  <thead>
+    <tr>
+      <th align="center">收款人类型</th>
+      <th align="center">网络与费用</th>
+      <th align="center">确认数量</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center"><a href="images/15.png"><img src="images/15.png" alt="收款人类型" width="248"></a></td>
+      <td align="center"><a href="images/16.png"><img src="images/16.png" alt="可用网络与网络费用" width="248"></a></td>
+      <td align="center"><a href="images/17.png"><img src="images/17.png" alt="数量确认页面" width="248"></a></td>
+    </tr>
+  </tbody>
+</table>
 
 ### 去菲律宾旅游（菲律宾你都去了，其他地方还用说嘛，蒙多想去哪就去哪）
 
@@ -102,9 +185,15 @@
 
 **NovProxy 网络节点**：[通过我的邀请链接注册 NovProxy](https://m.novproxy.com/add/invite/quw91xw4k)。首次注册可以和客服要3个短期节点体验
 
-![NovProxy 地区筛选界面](images/18.png)
+<p align="center">
+  <a href="images/18.png"><img src="images/18.png" alt="NovProxy 地区筛选界面" width="860"></a><br>
+  <sub>NovProxy 地区筛选</sub>
+</p>
 
-![NovProxy 使用列表](images/19.png)
+<p align="center">
+  <a href="images/19.png"><img src="images/19.png" alt="NovProxy 使用列表" width="860"></a><br>
+  <sub>NovProxy 使用列表</sub>
+</p>
 
 #### 2. 使用指纹浏览器
 
@@ -112,27 +201,45 @@
 
 1. 创建静态节点的指纹浏览器环境
 
-![AdsPower 环境配置界面](images/20.png)
+<p align="center">
+  <a href="images/20.png"><img src="images/20.png" alt="AdsPower 环境配置界面" width="860"></a><br>
+  <sub>AdsPower 环境配置</sub>
+</p>
 
-![浏览器环境列表](images/21.png)
+<p align="center">
+  <a href="images/21.png"><img src="images/21.png" alt="浏览器环境列表" width="860"></a><br>
+  <sub>浏览器环境列表</sub>
+</p>
 
 2. 验证浏览器环境ip是否到达菲律宾
 
 [https://whoer.net/zh](https://whoer.net/zh)
 
-![网络位置查询页面](images/22.png)
+<p align="center">
+  <a href="images/22.png"><img src="images/22.png" alt="网络位置查询页面" width="700"></a><br>
+  <sub>网络位置查询</sub>
+</p>
 
 ## 订阅
 
 1. 在上一步打开的指纹浏览器上登录你的gpt账号，选择你想要的plan
 
-![网页套餐与比索标价](images/23.png)
+<p align="center">
+  <a href="images/23.png"><img src="images/23.png" alt="网页套餐与比索标价" width="860"></a><br>
+  <sub>网页套餐与菲律宾比索标价</sub>
+</p>
 
 2. 输入你的免税州地址和卡号完成订阅
 
-![账单地址的字段示例，仅供测试](images/24.png)
+<p align="center">
+  <a href="images/24.png"><img src="images/24.png" alt="账单地址的字段示例，仅供测试" width="650"></a><br>
+  <sub>账单地址示例，仅供测试</sub>
+</p>
 
-![结算页面示例，含订单金额与税费](images/25.png)
+<p align="center">
+  <a href="images/25.png"><img src="images/25.png" alt="结算页面示例，含订单金额与税费" width="860"></a><br>
+  <sub>结算页的订单金额与税费</sub>
+</p>
 
 ## 保号
 
@@ -142,10 +249,16 @@
 
 在这里我推荐可以使用英国的gg卡，后续如果封号可以携号转网到ctexcel
 
-![海外手机卡保号方式与费用比较](images/26.jpg)
+<p align="center">
+  <a href="images/26.jpg"><img src="images/26.jpg" alt="海外手机卡保号方式与费用比较" width="530"></a><br>
+  <sub>海外手机卡保号方式与费用对比</sub>
+</p>
 
 ## 开源工具
 
 > 这个流程可能比较长，准备一个开源工具大家后续可以直接使用，正在测试中
 
-![订阅工具测试界面](images/27.png)
+<p align="center">
+  <a href="images/27.png"><img src="images/27.png" alt="订阅工具测试界面" width="860"></a><br>
+  <sub>订阅工具早期测试界面</sub>
+</p>

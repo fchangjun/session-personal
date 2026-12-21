@@ -12,7 +12,7 @@
 
 ### [↓ 下载 Session 1.3.0 · Mac 公开预览版 · Apple 芯片](https://github.com/fchangjun/session-personal/releases/download/v1.3.0/Session-1.3.0-macOS-arm64.dmg)
 
-[安装指南](docs/install.md)　·　[版本说明与校验值](https://github.com/fchangjun/session-personal/releases/tag/v1.3.0)　·　[已发布版本](https://github.com/fchangjun/session-personal/releases)　·　[更新记录](CHANGELOG.md)　·　[从源码运行](docs/development.md)
+[安装指南](docs/install.md)　·　**[低价订阅焚决](docs/ph-subscription-guide/)**　·　[版本说明与校验值](https://github.com/fchangjun/session-personal/releases/tag/v1.3.0)　·　[已发布版本](https://github.com/fchangjun/session-personal/releases)　·　[更新记录](CHANGELOG.md)　·　[从源码运行](docs/development.md)
 
 Apple 芯片 Mac　·　macOS 14 及以上　·　首次使用可按需安装 Camoufox　·　[仅限非商业使用](LICENSE)
 
