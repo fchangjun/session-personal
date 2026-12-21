@@ -38,3 +38,13 @@ jobs:
           test "$(lipo -archs "$app")" = "$EXPECTED_CPU"
           mkdir -p "$RUNNER_TEMP/session-home"
           HOME="$RUNNER_TEMP/session-home" "$app" --check-install
+      - name: Install and launch the official browser on release tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          export SESSION_TEST_CAMOUFOX_ROOT="$RUNNER_TEMP/session-home/Library/Caches/camoufox/browsers/official"
+          test ! -e "$SESSION_TEST_CAMOUFOX_ROOT"
+          cargo test --locked --release --manifest-path desktop/rust/Cargo.toml \
+            browser::tests::release_camoufox_install_and_launch -- --exact --ignored --test-threads=1
+          engine=("$SESSION_TEST_CAMOUFOX_ROOT"/*/Camoufox.app/Contents/MacOS/camoufox)
+          test "$(lipo -archs "${engine[0]}")" = "$(uname -m)"
+          HOME="$RUNNER_TEMP/session-home" "$PWD/desktop/rust/target/release/session-personal" --check-install --camoufox
