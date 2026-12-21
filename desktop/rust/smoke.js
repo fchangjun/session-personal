@@ -59,6 +59,17 @@ document.addEventListener('DOMContentLoaded',async () => {
   try {
     await ready('boot',() => window.sessionReceive && $('country').options.length > 1);
     await new Promise(resolve => setTimeout(resolve,200));
+    await ready('missing Camoufox',() => !$('missing').hidden && !$('installEngine').hidden);
+    if ($('engine') || !$('engineStatus').textContent.includes('Camoufox')) throw Error('unexpected engine selector');
+    if ($('missing').hidden || !$('next').disabled || $('installEngine').hidden) throw Error();
+    checkWidth();
+    $('installEngine').click();
+    await ready('cancel install',() => $('sheet').open && $('sheetContent').textContent.includes('1.3 GB'));
+    $('sheetContent').querySelector('.secondary').click();
+    if ($('missing').hidden || !$('next').disabled) throw Error();
+    $('installEngine').click();
+    $('sheetContent').querySelector('.primary').click();
+    await ready('fixture install',() => !$('next').disabled && $('missing').hidden && $('engineStatus').textContent.includes('Camoufox · 指纹保护'));
     await ready('local network',() => !$('next').disabled && $('localMode').checked && $('nodeFields').hidden);
     checkWidth();
     await window.sessionMenu('settings');
@@ -70,7 +81,11 @@ document.addEventListener('DOMContentLoaded',async () => {
     await ready('release page',() => !$('toast').hidden && $('toast').textContent.includes('GitHub'));
     $('next').click();
     await ready('local identity',() => !$('identity').hidden && $('connected').textContent === '本机环境');
-    if (!$('next').disabled || $('getToken').disabled) throw Error();
+    if (!$('next').disabled || $('getToken').disabled || $('tokenEditor').hidden ||
+        $('token').disabled || !$('nextText').textContent.includes('Camoufox')) throw Error();
+    input('token','fixture-session');
+    if ($('next').disabled) throw Error('plain token');
+    $('tokenClear').click();
     $('changeNode').click();
     await ready('change network',() => !$('network').hidden && !$('proxyMode').disabled);
     if (document.querySelectorAll('#networkModes input').length !== 2) throw Error();
@@ -110,7 +125,9 @@ document.addEventListener('DOMContentLoaded',async () => {
         $('next').click();
       }
       await ready('account',() => !$('verified').hidden && !$('next').disabled);
-      if ($('token').value || $('accountEmail').textContent !== 'lin@example.test') throw Error();
+      if ($('token').value || $('accountEmail').textContent !== 'lin@example.test' ||
+          $('inlineAction').hidden || !$('inlineAction').textContent.includes('Camoufox')) throw Error();
+      $('inlineAction').click();
       $('next').click();
       await ready('plans',() => document.querySelectorAll('.plan').length === 6);
       $('next').click();
@@ -285,6 +302,18 @@ document.addEventListener('DOMContentLoaded',async () => {
     $('next').click();
     await ready('retry',() => $('nextText').textContent === '返回浏览器' && !$('next').disabled);
     if ($('cvc').value || !$('references').disabled || !$('cardEye').disabled || !$('cvcEye').disabled) throw Error();
+    $('back').click();
+    await ready('finish prefilled order',() => $('sheet').open);
+    $('sheetContent').querySelector('.primary').click();
+    await ready('new manual session',() => !$('identity').hidden && !$('token').disabled);
+    await login();
+    $('manual').click();
+    await ready('confirm manual card',() => $('sheet').open && $('sheetContent').textContent.includes('新卡表单'));
+    $('sheetContent').querySelector('.primary').click();
+    await ready('manual new card',() => $('messageText').textContent.includes('已打开新银行卡表单') &&
+        $('nextText').textContent === '返回浏览器' && !$('next').disabled);
+    if ($('cvc').value || $('cardNumber').value || !$('manual').hidden) throw Error();
+    checkWidth();
     finish(true);
   } catch { finish(false); }
 });

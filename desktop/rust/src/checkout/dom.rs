@@ -3,9 +3,15 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 
+// A document at a trusted URL may still be sandboxed or have an opaque
+// ancestor. Use the same check when discovering frames and on every action.
+const IN_SCOPE: &str = r#"(
+  location.href === request.url && window.origin === location.origin &&
+  location.origin === new URL(request.url).origin &&
+  JSON.stringify(Array.from(location.ancestorOrigins)) === JSON.stringify(request.parents)
+)"#;
+
 const COMMON: &str = r#"
-if (location.href !== request.url || location.origin !== new URL(request.url).origin ||
-    JSON.stringify(Array.from(location.ancestorOrigins)) !== JSON.stringify(request.parents)) return null;
 const all = (scope, selector) => Array.from(scope.querySelectorAll(selector));
 const visible = el => {
   if (!el || el.closest('[hidden],[inert],[aria-hidden="true"]')) return false;
@@ -30,32 +36,34 @@ const text = el => {
     (n.nodeType===1 && visible(n) ? text(n) : '')).filter(s => s && s.trim());
   return clean(parts.join(' ') || el.innerText);
 };
-const label = el => clean(el.getAttribute('aria-label') ||
+const label = el => !el ? '' : clean(el.getAttribute('aria-label') ||
   (el.getAttribute('aria-labelledby')||'').split(/\s+/).map(id=>text(document.getElementById(id))).filter(Boolean).join(' ') ||
   (el.type==='submit' && el.tagName==='INPUT' ? el.value : text(el)) ||
   [...(el.labels||[])].map(l=>text(l)).join(' '));
 "#;
 
-pub(super) fn run(browser: &mut Browser, frame: &Frame, body: &str, args: Value) -> Reply {
-    run_with_gesture(browser, frame, body, args, false)
-}
-pub(super) fn run_with_gesture(
-    browser: &mut Browser,
-    frame: &Frame,
-    body: &str,
-    args: Value,
-    user_gesture: bool,
-) -> Reply {
+fn context(frame: &Frame) -> Reply {
     let parents = frame
         .ancestors
         .iter()
         .map(|s| parse(s).map(|url| origin(&url).to_owned()))
         .collect::<Option<Vec<_>>>()
         .ok_or_else(changed)?;
-    let request = json!({"url":frame.url, "parents":parents, "args":args});
+    Ok(json!({"url":frame.url, "parents":parents}))
+}
+
+pub(super) fn in_scope(browser: &mut Browser, frame: &Frame) -> Result<bool> {
+    let request = context(frame)?;
+    let check = format!("((request)=>{IN_SCOPE})({request})");
+    Ok(browser.evaluate(frame, &check)? == true)
+}
+
+pub(super) fn run(browser: &mut Browser, frame: &Frame, body: &str, args: Value) -> Reply {
+    let mut request = context(frame)?;
+    request["args"] = args;
     let expression =
-        format!("((request)=>{{{COMMON}\nconst args = request.args;\n{body}\n}})({request})");
-    let reply = browser.evaluate_with_gesture(frame, &expression, user_gesture)?;
+        format!("((request)=>{{if (!{IN_SCOPE}) return null;{COMMON}\nconst args = request.args;\n{body}\n}})({request})");
+    let reply = browser.evaluate(frame, &expression)?;
     if reply.is_null() {
         Err(changed())
     } else {
@@ -73,6 +81,10 @@ pub(super) struct Control {
     pub heading: Vec<String>,
     pub href: String,
     pub selected: bool,
+    #[serde(default)]
+    pub competing: bool,
+    #[serde(default)]
+    pub reports_selection: bool,
     pub enabled: bool,
     pub switch: bool,
     pub expanded: Option<String>,
@@ -100,7 +112,18 @@ const clickable = 'button,a[href],[role="button"],[role="link"],[role="radio"],[
 const radioLabels = args.pricing ? [] : all(scope,'label').filter(el => visible(el) &&
   el.control?.matches('input[type="radio"]') && !visible(el.control) &&
   !all(el,'button,[role="button"],[role="tab"],[role="radio"]').some(visible));
-const controls = [...all(scope,clickable).filter(visible), ...radioLabels];
+// Stripe may place the state on an outer tab and the click handler on
+// the button inside it. Expose a single target and retain both states.
+const tab = '[role="tab"],[role="radio"],.p-Tab,[data-testid="card-tab"],[data-testid="saved-tab"]';
+const methods = args.pricing ? clickable : clickable+','+tab;
+const selectedMethod = '[aria-checked="true"],[aria-pressed="true"],[aria-selected="true"],[data-state="active"],[data-state="checked"],[data-state="selected"],[data-selected="true"],.p-Tab--selected,.p-TabButton--selected,.Tab--selected';
+const controls = [...new Set([...all(scope,methods).filter(visible), ...radioLabels])].filter(el => {
+  if (args.pricing) return true;
+  if (el.matches(tab) && !el.matches('button,input') && all(el,clickable).some(visible)) return false;
+  if (!el.matches('input[type="radio"]') && el.closest('label')?.control?.matches('input[type="radio"]') &&
+      visible(el.closest('label').control)) return false;
+  return !el.parentElement?.closest('button');
+});
 const titles = el => all(el,headings).filter(visible).map(label);
 function group(el) {
   if (!args.pricing) return [];
@@ -125,19 +148,33 @@ function describe(el,index) {
   const radio=el.matches('input[type="radio"]') ? el :
     (lbl?.control?.matches('input[type="radio"]') ? lbl.control : null);
   const targetEl=el.tagName==='LABEL' && radio ? radio : el;
+  const owner=args.pricing ? null : el.parentElement?.closest(tab);
+  const parts=[el,owner,radio].filter(Boolean);
+  // Tab order and the names of alternative payment methods vary by account.
+  // Some widgets mark only the active sibling. Wait for that marker to move.
+  const methodGroup=args.pricing ? null : el.closest('[role="tablist"],[role="radiogroup"],.p-Tabs');
+  const competing=!!methodGroup && all(methodGroup,methods).some(peer=>visible(peer) &&
+    (peer.matches(selectedMethod) || peer.matches('input[type="radio"]:checked')) &&
+    !parts.some(part=>part.contains(peer) || peer.contains(part)));
+  const stateAttrs=['aria-checked','aria-pressed','aria-selected'];
+  if (!args.pricing) stateAttrs.push('aria-expanded');
   const button=el.matches('button,[role="button"],input[type="button"],input[type="submit"]');
-  const choice=el.matches('[role="tab"],[role="radio"],input[type="radio"]') || (el.tagName==='LABEL' && !!radio);
+  const choice=el.matches('[role="tab"],[role="radio"],input[type="radio"]') || (el.tagName==='LABEL' && !!radio) ||
+    (!args.pricing && (!!owner || el.matches(tab)));
   const labelSafe=!lbl || (!!radio && !lbl.querySelector('input[type="checkbox"],button[type="submit"],input[type="submit"]')) ||
     (!lbl.control && !lbl.querySelector('input[type="checkbox"],input[type="radio"],button[type="submit"],input[type="submit"]'));
   const safe = !targetEl.matches('[formaction],[type="submit" i],[type="image" i]') &&
     !(targetEl.form && ['submit','image'].includes(targetEl.type)) && !link?.hasAttribute('download') &&
     !(args.pricing && form?.querySelector('input[autocomplete*="cc-"],input[name="cardNumber"],iframe[src*="stripe.com"]')) &&
-    (args.pricing || (!link && labelSafe));
-  return {index,label:label(el),text:text(el),tag:clean([el.id,el.dataset.testid,radio?.id||'',radio?.dataset?.testid||'',(choice||radio)?(targetEl.getAttribute('value')||radio?.getAttribute('value')||''):''].join(' ')),
+    (args.pricing || (!link && labelSafe && !el.closest('[formaction],[role="checkbox"]') &&
+      !el.querySelector('a[href],input[type="checkbox"],[role="checkbox"],button[type="submit"],input[type="submit"]')));
+  return {index,label:label(el)||label(owner),text:text(el)||text(owner),tag:clean([el.id,el.dataset.testid,owner?.id,owner?.dataset.testid,radio?.id||'',radio?.dataset?.testid||'',(choice||radio)?(targetEl.getAttribute('value')||radio?.getAttribute('value')||''):''].filter(Boolean).join(' ')),
     heading:group(el),href:link?.href||'',
-    selected:radio?.checked===true || el.checked===true || ['aria-checked','aria-pressed','aria-selected'].some(a=>el.getAttribute(a)==='true') ||
-      el.dataset.state==='active' || el.classList.contains('p-Tab--selected'),
-    enabled:enabled(el) && (!radio || enabled(radio)),switch:choice || el.hasAttribute('aria-pressed'),expanded:el.getAttribute('aria-expanded'),
+    selected:parts.some(p=>p.checked===true || p.matches(selectedMethod) ||
+      (!args.pricing && p.getAttribute('aria-expanded')==='true')),
+    competing,reportsSelection:!!radio || parts.some(p=>stateAttrs.some(a=>p.hasAttribute(a)) ||
+      p.matches('[data-state="inactive"],[data-state="unchecked"],[data-selected]')),
+    enabled:parts.every(enabled),switch:choice || el.hasAttribute('aria-pressed'),expanded:el.getAttribute('aria-expanded'),
     safe,inForm:!!form,button,choice};
 }
 if (args.target) {
@@ -182,12 +219,11 @@ pub(super) fn activate(
     action: Action,
 ) -> Result<()> {
     let scroll = matches!(action, Action::ScrollOnly);
-    let ok = run_with_gesture(
+    let ok = run(
         browser,
         frame,
         INVENTORY,
         json!({"pricing":matches!(action,Action::Pricing), "target":control, "scroll":scroll}),
-        !scroll,
     )?;
     if ok == true {
         Ok(())

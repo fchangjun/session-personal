@@ -45,8 +45,14 @@
     </nav>
     <div id="content">
       <section id="network" aria-labelledby="netTitle">
-        <div class="heading"><h1 id="netTitle" tabindex="-1">选择环境</h1><span class="badge amber" id="networkStatus" hidden>待配置</span></div>
-        <div id="missing" class="notice" hidden><span>未找到 Google Chrome，请安装到“应用程序”后继续。</span><button id="chromeCheck">重新检测</button></div>
+        <div class="heading">
+          <h1 id="netTitle" tabindex="-1">选择环境</h1><span class="badge amber" id="networkStatus" hidden>待配置</span>
+          <div class="right"><span class="badge blue" id="engineStatus" role="status">正在检测 Camoufox</span></div>
+        </div>
+        <div id="missing" class="notice" hidden>
+          <span id="missingText" role="status"></span>
+          <div class="right"><button id="engineCheck">重新检测</button><button id="installEngine" hidden>安装内核</button></div>
+        </div>
         <div id="networkModes" role="radiogroup" aria-labelledby="netTitle">
           <label><span data-icon="mac"></span><span>本机环境<small>沿用系统网络设置</small></span><input id="localMode" type="radio" name="networkMode" value="local" checked aria-label="本机环境"></label>
           <label><span data-icon="globe"></span><span>代理环境<small>通过指定节点连接</small></span><input id="proxyMode" type="radio" name="networkMode" value="proxy" aria-label="代理环境"></label>
@@ -67,7 +73,7 @@
             </g>
           </svg>
           <h2>无需填写节点信息</h2>
-          <p>使用当前网络，验证账号时会打开独立的 Chrome 窗口。</p>
+          <p>沿用系统网络设置。下一步粘贴 Token，用 Camoufox 打开官网。</p>
         </div>
         <div id="nodeFields" hidden>
         <div class="pasteBox" id="nodeBox"><span data-icon="paste"></span>
@@ -91,8 +97,8 @@
           <label>连接协议<select id="protocol"><option value="auto">自动识别</option><option value="socks5">SOCKS5</option><option value="http">HTTP</option><option value="https">HTTPS</option></select></label>
           <label>连接方式<select id="relay"><option value="auto">自动选择</option><option value="direct">直接连接节点</option><option value="system">通过系统代理中继</option></select></label>
           <label>DNS 解析<select id="dns"><option value="auto">自动选择</option><option value="proxy">仅节点解析</option><option value="local">仅本机解析</option></select></label>
-          <label>Chrome 窗口宽度<input type="number" id="width" value="1280" min="640" max="3840"></label>
-          <label>Chrome 窗口高度<input type="number" id="height" value="800" min="480" max="2160"></label>
+          <label>浏览器窗口宽度<input type="number" id="width" value="1280" min="640" max="3840"></label>
+          <label>浏览器窗口高度<input type="number" id="height" value="800" min="480" max="2160"></label>
           <button id="networkAuto">恢复自动配置</button>
           <p>自动模式优先直连节点并由节点解析域名，必要时尝试本机解析或系统中继。网页请求始终经过所填节点。</p>
         </div>
@@ -102,7 +108,7 @@
         <div class="heading"><h1 id="accountTitle" tabindex="-1">验证账号</h1><div class="right"><span class="good" id="connected"></span><span class="divider"></span><button id="changeNode">更换环境</button></div></div>
         <div id="tokenEditor">
           <div class="row tokenTitle">
-            <div class="flex"><h2><label for="token">登录凭证</label></h2><button id="help" data-icon="help">填写说明</button></div>
+            <div class="flex"><h2><label for="token">登录凭证 Token</label></h2><button id="help" data-icon="help">填写说明</button></div>
             <button id="getToken" data-icon="open" title="用默认浏览器打开本人账号的会话页面">获取 Token</button>
           </div>
           <div class="tokenBox">
@@ -119,9 +125,9 @@
           <span class="waitIcon" data-icon="clock"></span>
           <div class="accountData" role="status">
             <h2 id="waitTitle"></h2>
-            <p>请在本次 Chrome 窗口中确认官网已完成登录和验证，再点击「重新检查登录」。</p>
+            <p>请查看 Camoufox 窗口。如官网要求验证，完成后回到这里重新检查。</p>
           </div>
-          <button class="push" id="viewAccountWindow" data-icon="open">查看 Chrome</button>
+          <button class="push" id="viewAccountWindow" data-icon="open">查看窗口</button>
         </div>
         <div class="identityCard" id="verified" hidden>
           <span id="avatar"></span><div class="accountData"><div class="flex"><strong id="accountEmail"></strong><span class="badge green" data-icon="check">已验证</span></div><span id="currentPlan"></span></div>

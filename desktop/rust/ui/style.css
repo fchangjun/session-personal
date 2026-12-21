@@ -50,6 +50,11 @@ h2 .icon{width:24px;height:24px}
 .green{background:#e5f5e9;color:var(--green)}
 .blue{background:#e7efff;color:var(--blue)}
 #preview{font-size:12px;padding:3px 8px;margin-left:-8px}
+#missing{margin:12px 0 0}
+#missing:not([hidden])~#localInfo{margin-top:clamp(12px,3vh,28px)}
+#missing:not([hidden])~#localInfo svg{width:132px;margin-bottom:0}
+#missing button:disabled{color:var(--muted)}
+#installEngine{font-weight:600}
 #networkModes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:18px}
 #networkModes label{min-width:0;display:flex;align-items:center;gap:12px;padding:14px 16px;cursor:pointer;border:1px solid var(--border);border-radius:11px;color:var(--navy);font-size:16px;font-weight:600;background:white;line-height:1.4;transition:background .15s,border-color .15s}
 #networkModes label:hover{border-color:#8daffa}

@@ -1,6 +1,6 @@
 # 构建与分发
 
-先在 [Cargo.toml](../desktop/rust/Cargo.toml)、Cargo.lock、[Info.plist](../desktop/rust/Info.plist) 和[安装说明](../desktop/rust/使用前请读.txt) 中对齐版本，递增 CFBundleVersion。按[开发说明](development.md)检查两套 Rust 工程、离线 Chrome 和 WebKit 窗口。
+先在 [Cargo.toml](../desktop/rust/Cargo.toml)、Cargo.lock、[Info.plist](../desktop/rust/Info.plist) 和[安装说明](../desktop/rust/使用前请读.txt) 中对齐版本，递增 CFBundleVersion。按[开发说明](development.md)检查两套 Rust 工程、离线 Camoufox 和 WebKit 窗口。
 
 ## 本机试用
 
@@ -8,7 +8,7 @@
 
 成功后在 `outputs/v版本号/` 取得应用、DMG、同名 SHA-256 校验文件和安装说明。已有的版本目录会保留。如需再次构建相同版本，使用 `./build.command --output 另一个目录`。
 
-打包时检查应用文件清单、版本、架构、签名、资源内容、许可和本机路径，拒绝旧服务文件。挂载只读镜像、复制应用并推出镜像后，在隔离的用户目录中执行安装副本的 `--check-install`。自检只载入 WebKit 和检测 Chrome，不打开用户资料或登录网站。
+打包时检查应用文件清单、版本、架构、签名、资源内容、许可和本机路径，拒绝旧服务文件。挂载只读镜像、复制应用并推出镜像后，在隔离的用户目录中执行安装副本的 `--check-install`。自检会载入 WebKit 并验证内核检测服务。新用户可以在第一步安装 Camoufox，允许使用空缓存启动。另行运行 `--check-install --camoufox` 时会核对已安装内核和核心文件摘要，校验失败会返回非零退出码。自检不打开用户资料、登录网站或下载组件。
 
 ## Developer ID 分发
 

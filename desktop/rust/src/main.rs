@@ -113,7 +113,7 @@ enum Ui {
     Export(u32, Vec<history::Record>),
     Close,
     Menu(String),
-    Stopped,
+    Stopped(i32),
 }
 
 fn install_menu() -> Menu {
@@ -192,12 +192,24 @@ fn clipboard(op: &str, data: &Value) -> Reply {
     }
 }
 
+// With an empty cache, the user can install the pinned browser from step one.
+// Explicit runtime checks must also confirm a complete installation.
+fn install_check(info: &serde_json::Value, require_camoufox: bool) -> bool {
+    let fox = &info["camoufox"];
+    fox["version"].as_str().is_some_and(|v| !v.is_empty())
+        && (fox["ready"] == true
+            || (!require_camoufox
+                && fox["ready"] == false
+                && fox["error"]["code"] == "CAMOUFOX_MISSING"))
+}
+
 fn main() {
     // The installer check runs the shipped WebView and native service once.
     // Only the initial boot message is accepted. No user vault is opened.
     let check_install = std::env::args_os()
-        .nth(1)
-        .is_some_and(|arg| arg == "--check-install");
+        .skip(1)
+        .any(|arg| arg == "--check-install");
+    let require_camoufox = std::env::args_os().skip(1).any(|arg| arg == "--camoufox");
     let events = EventLoopBuilder::<Ui>::with_user_event().build();
     let window = WindowBuilder::new()
         .with_visible(!check_install)
@@ -253,12 +265,17 @@ fn main() {
                 .filter(|action| action.op == "boot" && action.data == json!({}))
                 .and_then(|_| flow::Worker::ask(&mut worker, "boot", json!({})).ok());
             drop(worker);
-            if result.is_some_and(|info| info["installed"] == true) {
+            let ready = result.is_some_and(|info| install_check(&info, require_camoufox));
+            #[cfg(not(feature = "smoke"))]
+            let ready = ready && (!require_camoufox || browser::check_camoufox());
+            if ready {
                 println!("SESSION_INSTALL_OK");
+            } else if require_camoufox {
+                eprintln!("未能确认 Camoufox 内核已就绪，请检查安装和核心文件。");
             } else {
-                eprintln!("未能确认桌面界面、内置服务和 Chrome 安装状态。");
+                eprintln!("未能确认桌面界面、内置服务和浏览器安装状态。");
             }
-            let _ = notify.send_event(Ui::Stopped);
+            let _ = notify.send_event(Ui::Stopped(i32::from(!ready)));
             return;
         }
         #[cfg(feature = "smoke")]
@@ -282,7 +299,7 @@ fn main() {
             }
         }
         drop(flow);
-        let _ = notify.send_event(Ui::Stopped);
+        let _ = notify.send_event(Ui::Stopped(0));
     });
 
     let notify = events.create_proxy();
@@ -305,12 +322,14 @@ fn main() {
             }
         });
     #[cfg(feature = "smoke")]
-    let builder = builder.with_initialization_script(concat!(
-        "const expectedSessionVersion = '",
-        env!("CARGO_PKG_VERSION"),
-        "';\n",
-        include_str!("../smoke.js")
-    ));
+    let builder = builder
+        .with_background_throttling(wry::BackgroundThrottlingPolicy::Disabled)
+        .with_initialization_script(concat!(
+            "const expectedSessionVersion = '",
+            env!("CARGO_PKG_VERSION"),
+            "';\n",
+            include_str!("../smoke.js")
+        ));
     let web = builder
         .with_url(HOME)
         .build(&window)
@@ -381,8 +400,8 @@ fn main() {
             }
             Event::UserEvent(Ui::Result(id, result)) => answer(id, result),
             Event::UserEvent(Ui::Export(id, rows)) => answer(id, export::save(&rows)),
-            Event::UserEvent(Ui::Stopped) => {
-                *control = ControlFlow::Exit;
+            Event::UserEvent(Ui::Stopped(code)) => {
+                *control = ControlFlow::ExitWithCode(code);
                 return;
             }
             Event::WindowEvent {
@@ -416,6 +435,19 @@ fn main() {
 #[cfg(test)]
 mod assets {
     use super::*;
+    #[test]
+    fn fresh_install_can_boot_but_explicit_check_requires_camoufox() {
+        let mut info = serde_json::json!({"camoufox":{"version":"test","ready":false,
+            "error":{"code":"CAMOUFOX_MISSING"}}});
+        assert!(install_check(&info, false));
+        assert!(!install_check(&info, true));
+        info["camoufox"]["error"]["code"] = serde_json::json!("CAMOUFOX_INCOMPLETE");
+        assert!(!install_check(&info, false));
+        info["camoufox"]["ready"] = serde_json::json!(true);
+        assert!(install_check(&info, true));
+        assert!(!install_check(&serde_json::json!({}), false));
+    }
+
     #[test]
     fn address_references_are_local_unique_and_match_postal_places() {
         let examples: Value =

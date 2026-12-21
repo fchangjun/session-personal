@@ -380,7 +380,12 @@ fn inline_form(browser: &mut Browser, page: &Page) -> Result<bool> {
         if s.headings.iter().any(|h| product(h).is_some()) {
             return Ok(false);
         }
-        card |= s.card;
+        // A wallet or the saved-card panel can hide every number input at
+        // this point. A method switch in this same checkout also identifies it.
+        card |= s.card
+            || s.controls.iter().any(|c| {
+                c.safe && (c.choice || c.switch || c.reports_selection) && form::new_card(c)
+            });
         confirmations += s.controls.iter().filter(|c| form::confirmation(c)).count();
     }
     Ok(card && confirmations == 1)

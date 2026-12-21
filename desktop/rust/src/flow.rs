@@ -209,7 +209,11 @@ impl<W: Worker, S: Storage> Flow<W, S> {
             return Err(invalid());
         }
         self.tested = false;
-        if data.get("mode").is_some_and(|v| v != "proxy") {
+        if !data.as_object().is_some_and(|obj| {
+            obj.keys()
+                .all(|k| matches!(k.as_str(), "mode" | "config" | "useSaved" | "remember"))
+        }) || data.get("mode").is_some_and(|v| v != "proxy")
+        {
             return Err(invalid());
         }
         let mut node: Node =
@@ -258,7 +262,7 @@ impl<W: Worker, S: Storage> Flow<W, S> {
             return Err(invalid());
         }
         // Validate the exact picker selection. Never use a last-four match,
-        // accept a caller-supplied account, or send saved numbers to Chrome.
+        // accept a caller-supplied account, or send saved numbers to the browser.
         if legacy {
             let mut candidates = self.previous.iter().filter(|c| c.id == id);
             let shown = json!(candidates.next().ok_or_else(cards::bad_card)?);
@@ -345,6 +349,16 @@ impl<W: Worker, S: Storage> Flow<W, S> {
                 Ok(result)
             }
             "parse" => self.worker.ask("parse", data),
+            "installCamoufox" => {
+                if data != json!({})
+                    || self.tested
+                    || self.testing.is_some()
+                    || self.email.is_some()
+                {
+                    return Err(invalid());
+                }
+                self.worker.ask(op, data)
+            }
             "test" => self.test(data),
             "useLocalNetwork" => self.use_local_network(data),
             "openReleases" => {
@@ -368,6 +382,21 @@ impl<W: Worker, S: Storage> Flow<W, S> {
             "login" => {
                 if !self.tested || self.email.is_some() {
                     return Err(issue("NOT_TESTED", "请先选择本机环境或测试节点。"));
+                }
+                if !data.as_object().is_some_and(|obj| {
+                    obj.keys()
+                        .all(|k| matches!(k.as_str(), "token" | "expectedEmail"))
+                }) {
+                    return Err(invalid());
+                }
+                if data["token"]
+                    .as_str()
+                    .is_none_or(|token| token.trim().is_empty())
+                {
+                    return Err(issue(
+                        "TOKEN_REQUIRED",
+                        "请粘贴 sessionToken 或完整会话 JSON。",
+                    ));
                 }
                 let result = self.worker.ask(op, json!({"token":data["token"]}))?;
                 self.expected_email = data["expectedEmail"]
@@ -458,7 +487,7 @@ mod tests {
         fn ask(&mut self, op: &str, data: Value) -> Reply {
             self.commands.push((op.to_owned(), data));
             if op == "boot" {
-                return Ok(json!({"installed":true}));
+                return Ok(json!({"camoufox":{"version":"test","ready":true}}));
             }
             Ok(self.reply.clone())
         }
@@ -481,6 +510,39 @@ mod tests {
         .unwrap();
         f.execute("select", json!({"plan":"plus"})).unwrap();
         f
+    }
+    #[test]
+    fn only_install_before_network_selection_and_require_token_at_step_two() {
+        let mut f = Flow::new(Fake::default(), Memory);
+        assert!(f
+            .execute("installCamoufox", json!({"url":"https://invalid.test"}))
+            .is_err());
+        f.execute("installCamoufox", json!({})).unwrap();
+        assert!(f
+            .execute("useLocalNetwork", json!({"engine":"custom"}))
+            .is_err());
+        assert!(f
+            .execute("test", json!({"config":node(),"executable":"other"}))
+            .is_err());
+        f.worker.reply = json!({"status":"network_ok","mode":"local"});
+        f.execute("useLocalNetwork", json!({})).unwrap();
+        for data in [
+            json!({}),
+            json!({"token":""}),
+            json!({"token":"fixture","engine":"other"}),
+        ] {
+            assert!(f.execute("login", data).is_err());
+        }
+        assert!(f.execute("installCamoufox", json!({})).is_err());
+        f.worker.reply = json!({"status":"verifying"});
+        f.execute("login", json!({"token":"fixture"})).unwrap();
+        assert_eq!(
+            f.worker.commands.last().unwrap().1,
+            json!({"token":"fixture"})
+        );
+        let mut f = Flow::new(Fake::default(), Memory);
+        f.execute("test", json!({"config":node()})).unwrap();
+        assert!(f.execute("installCamoufox", json!({})).is_err());
     }
     #[test]
     fn no_login_or_payment_before_checks() {

@@ -81,6 +81,44 @@ const CARD: &str = r#"<!doctype html><form>
     </section>
 </form>"#;
 const EMAIL: &str = "fixture@example.test";
+
+#[test]
+fn new_card_switch_never_matches_a_wallet_or_saved_card_action() {
+    let control = |name: &str| {
+        serde_json::from_value(json!({"index":0,"label":name,"text":name,
+            "tag":"card","heading":[],"href":"","selected":false,"enabled":true,
+            "switch":true,"expanded":null,"safe":true,"inForm":true,"button":true,
+            "choice":true,"reportsSelection":true}))
+        .unwrap()
+    };
+    for label in [
+        "银行卡",
+        "使用新的银行卡",
+        "添加新卡",
+        "Use a different card",
+        "Credit or debit card",
+        "Add a new card",
+    ] {
+        assert!(form::new_card(&control(label)), "{label}");
+    }
+    for label in [
+        "已保存",
+        "使用已保存的银行卡",
+        "银行卡 •••• 9876",
+        "更新",
+        "取消",
+        "Update card",
+        "Save card",
+        "Pay",
+        "Apple Pay",
+        "Google Pay",
+        "Card ending in 9876",
+        "Confirm payment",
+    ] {
+        assert!(!form::new_card(&control(label)), "{label}");
+    }
+}
+
 fn sample() -> Value {
     json!({"cardNumber":"4242424242424242","cvc":"123","expiry":"03/32","billing":{
         "name":"Fixture Example","country":"US","line1":"12 Example Road","line2":"Unit 2",
@@ -125,10 +163,8 @@ fn fixture() -> Browser {
 }
 
 #[test]
-fn offline_chrome_manual_checkout_all_plans_and_reuse() {
-    if !crate::browser::installed() {
-        return;
-    }
+#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+fn offline_camoufox_manual_checkout_all_plans_and_reuse() {
     let mut b = fixture();
     for plan in ["go", "100", "200", "500", "plus"] {
         let url = format!("https://chatgpt.com/checkout/session?plan={plan}");
@@ -152,10 +188,8 @@ fn offline_chrome_manual_checkout_all_plans_and_reuse() {
 }
 
 #[test]
-fn offline_chrome_card_input_stays_bound_when_clearing_moves_focus() {
-    if !crate::browser::installed() {
-        return;
-    }
+#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+fn offline_camoufox_card_input_stays_bound_when_clearing_moves_focus() {
     let mut b = fixture();
     let page = b.pages().unwrap().remove(0);
     let frame = b.frames(&page).unwrap().remove(0);
@@ -200,11 +234,225 @@ fn offline_chrome_card_input_stays_bound_when_clearing_moves_focus() {
 }
 
 #[test]
-fn offline_chrome_billing_and_card_readback_without_submission() {
-    if !crate::browser::installed() {
-        return;
-    }
+#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+fn offline_camoufox_billing_and_card_readback_without_submission() {
+    billing_readback(fixture());
+}
+
+// Saved card editor and wallet buttons can appear before Stripe mounts
+// the new card panel. Nothing here can contact a payment processor.
+const PAYMENT_TABS: &str = r#"<!doctype html><body data-clicks="0">
+  <button type="button" onclick="document.body.dataset.wrong='wallet'">Apple Pay</button>
+  <button type="button" onclick="document.body.dataset.wrong='wallet'">Google Pay</button>
+  <div role="tablist">
+    <button type="button" id="saved-tab" role="tab" aria-selected="true"
+      onclick="document.body.dataset.wrong='saved'">已保存</button>
+    <div class="p-Tab" role="tab" aria-selected="false" id="card-tab">
+      <button type="button" data-testid="card" aria-label="New card"><span>银行卡</span></button>
+    </div>
+  </div>
+  <form id="saved-panel" onsubmit="event.preventDefault();document.body.dataset.wrong='submit'"
+    oninput="document.body.dataset.wrong='edit'">
+    <input autocomplete="cc-number" value="•••• •••• •••• 9876" readonly>
+    <input autocomplete="cc-exp" aria-invalid="true" value="01 / 20">
+    <input autocomplete="cc-csc" readonly value="•••">
+    <button data-testid="card">更新</button>
+    <button type="button" onclick="document.body.dataset.wrong='cancel'">取消</button>
+  </form>
+  <section id="new-panel" hidden>
+    <input autocomplete="cc-number">
+    <input autocomplete="cc-exp">
+    <input autocomplete="cc-csc">
+  </section>
+  <script>
+  const tab=document.getElementById('card-tab');
+  tab.querySelector('button').onclick=()=>{
+    document.body.dataset.clicks++;
+    document.getElementById('saved-tab').setAttribute('aria-selected','false');
+    tab.setAttribute('aria-selected','true');
+    setTimeout(()=>{
+      document.getElementById('saved-panel').hidden=true;
+      document.getElementById('new-panel').hidden=false;
+    },180);
+  };
+  </script>"#;
+
+#[test]
+#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+fn offline_camoufox_new_card_tab_for_manual_then_prefill() {
     let mut b = fixture();
+    b.mock("https://js.stripe.com/card", 200, "text/html", PAYMENT_TABS);
+    for prefill in [false, false, true] {
+        let data = sample();
+        prepare(&mut b, "plus", prefill.then_some(&data), EMAIL).unwrap();
+        let page = b.pages().unwrap().remove(0);
+        let card = b
+            .frames(&page)
+            .unwrap()
+            .into_iter()
+            .find(|f| f.url == "https://js.stripe.com/card")
+            .unwrap();
+        assert_eq!(
+            b.evaluate(
+                &card,
+                r#"[document.body.dataset.clicks,!!document.body.dataset.wrong,
+            document.getElementById('card-tab').getAttribute('aria-selected'),
+            document.getElementById('new-panel').hidden,
+            Array.from(document.querySelectorAll('#new-panel input'), el=>!!el.value),
+            document.querySelector('#saved-panel [aria-invalid]').value]"#
+            )
+            .unwrap(),
+            json!([
+                "1",
+                false,
+                "true",
+                false,
+                [prefill, prefill, prefill],
+                "01 / 20"
+            ])
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+fn offline_camoufox_new_card_tab_beats_an_editable_wallet_field() {
+    let mut b = fixture();
+    // Even if the previous payment option still exposes an eligible input,
+    // no part of the card should enter it. The new panel mounts later.
+    let wallet = PAYMENT_TABS
+        .replace("已保存", "Google Pay")
+        .replace("saved-tab", "wallet-tab")
+        .replace("saved-panel", "wallet-panel")
+        .replace("value=\"•••• •••• •••• 9876\" readonly", "value=\"\"")
+        .replace("New card", "Use a different card")
+        .replace("银行卡", "使用新的银行卡");
+    b.mock("https://js.stripe.com/card", 200, "text/html", &wallet);
+    prepare(&mut b, "plus", Some(&sample()), EMAIL).unwrap();
+    let page = b.pages().unwrap().remove(0);
+    let frame = b
+        .frames(&page)
+        .unwrap()
+        .into_iter()
+        .find(|f| f.url == "https://js.stripe.com/card")
+        .unwrap();
+    assert_eq!(
+        b.evaluate(
+            &frame,
+            r#"[document.body.dataset.clicks,!!document.body.dataset.wrong,
+        document.querySelector('#wallet-panel input').value === '',
+        document.querySelector('#new-panel input').value.length>0]"#
+        )
+        .unwrap(),
+        json!(["1", false, true, true])
+    );
+}
+
+#[test]
+#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+fn offline_camoufox_new_card_tab_must_change_before_prefill() {
+    let mut b = fixture();
+    let stuck = r#"<!doctype html><h1>ChatGPT Plus</h1><body data-wrong="0">
+        <form oninput="document.body.dataset.wrong='edited'" onsubmit="event.preventDefault();document.body.dataset.wrong='submitted'">
+        <button type="button" class="p-Tab p-Tab--selected" data-testid="saved-tab">已保存</button>
+        <button type="button" role="tab" aria-selected="false" onclick="document.body.dataset.tried='yes'">银行卡</button>
+        <input autocomplete="cc-number">
+        <button type="button" data-testid="card" onclick="document.body.dataset.wrong='update'">更新</button>
+        <button type="submit">Subscribe</button></form>"#;
+    b.mock(
+        "https://chatgpt.com/checkout/session?plan=plus",
+        200,
+        "text/html",
+        stuck,
+    );
+    let error = prepare(&mut b, "plus", Some(&sample()), EMAIL).unwrap_err();
+    assert_eq!(error["code"], "CHECKOUT_ATTENTION");
+    let page = b.pages().unwrap().remove(0);
+    let frame = b.frames(&page).unwrap().remove(0);
+    assert_eq!(
+        b.evaluate(
+            &frame,
+            r#"[document.body.dataset.tried,document.body.dataset.wrong,
+        document.querySelector('input').value === '']"#
+        )
+        .unwrap(),
+        json!(["yes", "0", true])
+    );
+}
+
+#[test]
+#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+fn offline_camoufox_new_card_tab_inline_checkout_with_wallet_and_mask() {
+    let mut b = fixture();
+    let pricing = PRICING.replace("location='/checkout/session?plan=plus'",
+        "document.querySelector('dialog,[role=dialog]').remove();document.querySelector('main').hidden=false");
+    let inline = r#"<main hidden>
+        <button type="button" role="tab" aria-selected="true" id="other">Apple Pay</button>
+        <button type="button" role="tab" aria-selected="false" onclick="
+          document.getElementById('other').setAttribute('aria-selected','false');
+          this.setAttribute('aria-selected','true');
+          document.getElementById('fresh').hidden=false">新银行卡</button>
+        <input name="number" value="**** **** **** 1234">
+        <input name="number" id="fresh" hidden>
+        <button type="submit" onclick="document.body.dataset.wrong='yes'">Subscribe</button>
+    </main>"#;
+    b.mock(
+        "https://chatgpt.com/?cta_tab=personal",
+        200,
+        "text/html",
+        &format!("{pricing}{inline}"),
+    );
+    prepare(&mut b, "plus", None, EMAIL).unwrap();
+    let page = b.pages().unwrap().remove(0);
+    let frame = b.frames(&page).unwrap().remove(0);
+    assert_eq!(
+        b.evaluate(
+            &frame,
+            r#"[document.querySelector('input').value==='**** **** **** 1234',
+        document.getElementById('fresh').hidden, !!document.body.dataset.wrong]"#
+        )
+        .unwrap(),
+        json!([true, false, false])
+    );
+}
+
+#[test]
+#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+fn offline_camoufox_new_card_tab_stops_if_the_method_reverts_during_fill() {
+    let mut b = fixture();
+    let unstable = r#"<!doctype html><body>
+      <button type="button" role="tab" id="previous" aria-selected="false">已保存</button>
+      <button type="button" role="tab" id="card-tab" aria-selected="true"
+        onclick="document.body.dataset.wrong='clicked'">银行卡</button>
+      <input autocomplete="cc-number" onchange="
+        document.getElementById('card-tab').setAttribute('aria-selected','false');
+        document.getElementById('previous').setAttribute('aria-selected','true')">
+      <input autocomplete="cc-exp" value="01/20" oninput="document.body.dataset.wrong='edited'">
+      <input autocomplete="cc-csc" oninput="document.body.dataset.wrong='edited'">
+      <button type="button" onclick="document.body.dataset.wrong='updated'">更新</button>"#;
+    b.mock(
+        "https://chatgpt.com/checkout/session?plan=plus",
+        200,
+        "text/html",
+        unstable,
+    );
+    let error = prepare(&mut b, "plus", Some(&sample()), EMAIL).unwrap_err();
+    assert_eq!(error["code"], "CHECKOUT_ATTENTION");
+    let page = b.pages().unwrap().remove(0);
+    let frame = b.frames(&page).unwrap().remove(0);
+    assert_eq!(
+        b.evaluate(
+            &frame,
+            r#"[document.getElementById('previous').getAttribute('aria-selected'),
+        !!document.body.dataset.wrong,document.querySelector('[autocomplete=cc-exp]').value,
+        !!document.querySelector('[autocomplete=cc-csc]').value]"#
+        )
+        .unwrap(),
+        json!(["true", false, "01/20", false])
+    );
+}
+
+fn billing_readback(mut b: Browser) {
     let data = sample();
     let result = prepare(&mut b, "plus", Some(&data), EMAIL).unwrap();
     assert_eq!(
@@ -255,10 +503,8 @@ fn offline_chrome_billing_and_card_readback_without_submission() {
 }
 
 #[test]
-fn offline_chrome_wrong_product_blocks_pre_fill() {
-    if !crate::browser::installed() {
-        return;
-    }
+#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+fn offline_camoufox_wrong_product_blocks_pre_fill() {
     let mut b = fixture();
     b.mock(
         "https://chatgpt.com/checkout/session?plan=plus",
@@ -297,10 +543,8 @@ const HOSTED_CHECKOUT: &str = r#"<!doctype html><h1>ChatGPT Plus</h1>
 </form>"#;
 
 #[test]
-fn offline_chrome_hosted_handoff_and_saved_card_preserved() {
-    if !crate::browser::installed() {
-        return;
-    }
+#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+fn offline_camoufox_hosted_handoff_and_saved_card_preserved() {
     let mut b = fixture();
     let hosted = "https://checkout.stripe.com/c/pay/mock?plan=plus";
     b.mock(hosted, 200, "text/html", HOSTED_CHECKOUT);
@@ -327,10 +571,8 @@ fn offline_chrome_hosted_handoff_and_saved_card_preserved() {
 }
 
 #[test]
-fn offline_chrome_does_not_follow_a_second_form_after_input() {
-    if !crate::browser::installed() {
-        return;
-    }
+#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+fn offline_camoufox_does_not_follow_a_second_form_after_input() {
     let mut b = fixture();
     let hosted = "https://pay.openai.com/c/pay/replaced";
     b.mock(hosted, 200, "text/html", HOSTED_CHECKOUT);
@@ -362,10 +604,8 @@ fn offline_chrome_does_not_follow_a_second_form_after_input() {
 }
 
 #[test]
-fn offline_chrome_react_controlled_stripe_accordion_and_partial_address_expand() {
-    if !crate::browser::installed() {
-        return;
-    }
+#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+fn offline_camoufox_react_controlled_stripe_accordion_and_partial_address_expand() {
     let mut b = fixture();
     b.mock(
         "https://chatgpt.com/?cta_tab=personal",
@@ -463,7 +703,10 @@ fn offline_chrome_react_controlled_stripe_accordion_and_partial_address_expand()
         r#"<!doctype html><h1>ChatGPT Plus</h1>
           <form onsubmit="event.preventDefault();document.body.dataset.submitted='yes'">
             <label><input type="checkbox" id="consent">Agree<span role="button">Card</span></label>
-            <iframe src="https://js.stripe.com/payment#wait=false"></iframe>
+            <iframe id="payment"></iframe>
+            <script>setTimeout(() => {
+              document.getElementById('payment').src='https://js.stripe.com/payment#wait=false';
+            }, 180)</script>
             <iframe src="https://js.stripe.com/address#wait=false"></iframe>
             <button type="submit">Subscribe</button>
           </form>"#,
@@ -520,10 +763,8 @@ fn offline_chrome_react_controlled_stripe_accordion_and_partial_address_expand()
 }
 
 #[test]
-fn offline_chrome_same_url_pricing_retry_and_native_cdp_input_fallback() {
-    if !crate::browser::installed() {
-        return;
-    }
+#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+fn offline_camoufox_same_url_pricing_retry_and_native_input_fallback() {
     let mut b = fixture();
     // First attempt sits on #pricing with no matching plan yet, leaving the tab on /?cta_tab=personal#pricing.
     b.mock(
@@ -536,7 +777,7 @@ fn offline_chrome_same_url_pricing_retry_and_native_cdp_input_fallback() {
     b.navigate(&page, "https://chatgpt.com/?cta_tab=personal#pricing")
         .unwrap();
     // Now update the mock and verify choose() reloads the same #pricing document instead of no-oping,
-    // and that native CDP Input.insertText fills every field even if document.execCommand is disabled.
+    // and that native text input fills every field even if document.execCommand is disabled.
     b.mock(
         "https://chatgpt.com/?cta_tab=personal",
         200,
@@ -564,10 +805,8 @@ fn offline_chrome_same_url_pricing_retry_and_native_cdp_input_fallback() {
 }
 
 #[test]
-fn offline_chrome_only_resumes_the_checkout_opened_by_our_pricing_action() {
-    if !crate::browser::installed() {
-        return;
-    }
+#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+fn offline_camoufox_only_resumes_the_checkout_opened_by_our_pricing_action() {
     let mut b = fixture();
     let source = b.pages().unwrap().remove(0);
     let unrelated = "https://checkout.stripe.com/c/pay/unrelated";
@@ -590,18 +829,19 @@ fn offline_chrome_only_resumes_the_checkout_opened_by_our_pricing_action() {
     // Clearing the challenge in place must resume this document without
     // reloading the mock challenge or switching to the other checkout.
     let frame = b.frames(&source).unwrap().remove(0);
-    b.evaluate(&frame, "document.body.innerHTML='<h1>ChatGPT Plus</h1>'")
-        .unwrap();
+    b.evaluate(
+        &frame,
+        "document.body.innerHTML='<h1>ChatGPT Plus</h1><input autocomplete=cc-number>'",
+    )
+    .unwrap();
     prepare(&mut b, "plus", None, EMAIL).unwrap();
     assert_eq!(b.evaluate(&frame, "location.href").unwrap(), target);
     assert_eq!(page_by_id(&mut b, &other.id).unwrap().url, unrelated);
 }
 
 #[test]
-fn offline_chrome_challenge_pauses_and_resumes_without_reloading_verified_modal() {
-    if !crate::browser::installed() {
-        return;
-    }
+#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+fn offline_camoufox_challenge_pauses_and_resumes_without_reloading_verified_modal() {
     let mut b = fixture();
     b.mock(
         "https://chatgpt.com/?cta_tab=personal",
@@ -613,7 +853,7 @@ fn offline_chrome_challenge_pauses_and_resumes_without_reloading_verified_modal(
     let err = prepare(&mut b, "plus", Some(&data), EMAIL).unwrap_err();
     assert_eq!(err["code"], "VERIFICATION_REQUIRED");
 
-    // Simulate user completing verification in-place in Chrome; poison network mock to 500
+    // Simulate user completing verification in-place in Camoufox; poison network mock to 500
     // to prove the subsequent retry reuses the already-verified modal WITHOUT reloading!
     let page = b.pages().unwrap().remove(0);
     let main = b.frames(&page).unwrap().remove(0);

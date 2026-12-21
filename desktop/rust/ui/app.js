@@ -32,10 +32,11 @@ const cardPlaceholder = $('cardNumber').placeholder;
 const { states } = billingRegions;
 const stateNames = { OR:'俄勒冈州', DE:'特拉华州', MT:'蒙大拿州', NH:'新罕布什尔州' };
 const S = {
-  step: 1, ready: false, chrome: false, storage: true, savedNode: null, useSaved: false, tested: false,
+  step: 1, ready: false, storage: true, savedNode: null, useSaved: false, tested: false,
   busy: '', active: false, account: null, plan: '', selected: null, cards: [], legacy: [], last: null,
   outcome: '', awaiting: '', changed: false, epoch: 0, legacyLoaded: false, matchesLoaded: false, visits: [],
   networkMode:'local', networkOverrides: {}, invalidPaste: false, testMessage: '',
+  camoufox: { ready:false },
 };
 
 let counter = 0;
@@ -49,7 +50,7 @@ function ask(op, data) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       pending.delete(id);
-      reject(new Error('服务响应超时，请检查本次 Chrome 窗口后再试。'));
+      reject(new Error('服务响应超时，请检查本次浏览器窗口后再试。'));
     }, op === 'exportHistory' ? 600000 : 42000);
     pending.set(id, { resolve, reject, timer });
     post(op, data, id);
@@ -85,12 +86,14 @@ function hint() {
   if (S.busy || S.awaiting || checkoutDone()) return;
   switch (S.step) {
     case 1:
-      status(S.networkMode === 'local' ? '如已开启系统代理或 VPN，Chrome 会沿用当前网络设置。' :
+      if (S.ready && !S.camoufox.ready) return status('请先安装 Camoufox 内核。');
+      status(S.networkMode === 'local' ? '如已开启系统代理或 VPN，Camoufox 会沿用当前网络设置。' :
         S.invalidPaste ? '请重新粘贴节点，或手动核对并填写节点信息。' :
         S.useSaved ? '上次的节点已带入，继续前需要重新测试。' : '粘贴节点后，点击下方按钮测试连接。');
       break;
     case 2:
-      status(S.account ? '请确认邮箱与要订阅的账号一致。' : '验证时会打开独立的 Chrome 窗口。');
+      if (S.account) return status('请确认邮箱与要订阅的账号一致。','ok',safe(() => ask('focus')),'查看 Camoufox 窗口');
+      status('提交后将在独立的 Camoufox 窗口中打开官网并核对账号。');
       break;
     case 3:
       status(S.account?.plan === 'pro' ? '此账号已有 Pro，请在官网核对具体档位。' :
@@ -101,9 +104,12 @@ function hint() {
       const issue = paymentIssue();
       if (issue) return status(issue.message);
       if (S.outcome === 'checkout_attention') return status('资料已补齐，可以重新预填，也可以在官网手动补充。','',safe(() => ask('focus')),'查看窗口');
-      status('自动选择 ' + planName(S.plan) + ' 并填写资料，付款由你在官网确认。');
+      status('将打开 ' + planName(S.plan) + ' 结账页并切到新银行卡表单，付款由你在官网确认。');
     }
   }
+}
+function updateEngineError(error) {
+  if (['CAMOUFOX_MISSING','CAMOUFOX_INCOMPLETE'].includes(error?.code)) S.camoufox = {...S.camoufox,ready:false,error};
 }
 function failure(error) {
   const message = error?.message || '操作未完成，请重试。';
@@ -231,12 +237,12 @@ function refresh() {
   $('cardMask').replaceChildren(digits ? maskedNumber(digits.slice(-4)) : '', create('strong',brand));
   $('cardEye').disabled = !editing || (!S.selected && !digits);
   $('cvcEye').disabled = !editing || !val('cvc');
-  const label = ['', local ? '继续验证账号' : '测试连接并继续', S.account ? '选择个人套餐' : '验证账号', '继续填写付款资料',
+  const label = ['', local ? '继续验证账号' : '测试连接并继续', S.account ? '选择个人套餐' : '验证并打开 Camoufox', '继续填写付款资料',
     done ? '返回浏览器' : issue ? issue.action || '补全付款资料' : S.outcome ? '重新预填' : '前往订阅'];
-  const busyText = { test:'正在测试连接', login:'正在验证账号', fill:'正在准备结账页', recheck:'正在重新检查', stop:'正在清理会话', parse:'正在识别', load:'正在加载' };
+  const busyText = { install:'正在安装内核', test:'正在测试连接', login:'正在验证账号', fill:'正在准备结账页', recheck:'正在重新检查', stop:'正在清理会话', parse:'正在识别', load:'正在加载' };
   let enabled = S.ready && !busy;
   if (enabled && !S.awaiting) {
-    if (S.step === 1) enabled = S.chrome && (local || (!S.invalidPaste && completeNode(networkData(), S.useSaved)));
+    if (S.step === 1) enabled = S.camoufox.ready && (local || (!S.invalidPaste && completeNode(networkData(), S.useSaved)));
     if (S.step === 2) enabled = S.tested && !!(S.account || validDraft);
     if (S.step === 3) enabled = !!S.account && !!S.plan;
     if (S.step === 4) enabled = !!S.account && !!S.plan;
@@ -257,10 +263,10 @@ function refresh() {
   for (const el of all('#networkModes input')) el.disabled = busy;
   for (const el of all('#nodeFields input,#nodeFields select,#nodeFields button')) el.disabled = busy || local;
   $('rememberNode').disabled = busy || local || !S.storage;
-  $('chromeCheck').disabled = busy;
+  $('engineCheck').disabled = $('installEngine').disabled = busy;
   $('changeNode').disabled = $('changeAccount').disabled = busy;
-  show('tokenEditor',!S.account && !waitingForAccount);
-  show('accountWait',waitingForAccount);
+  show('tokenEditor',!S.account && !S.awaiting);
+  show('accountWait',S.step === 2 && !!S.awaiting);
   $('viewAccountWindow').disabled = busy;
   $('token').disabled = $('getToken').disabled = $('tokenPaste').disabled = locked || !!S.account;
   for (const el of all('#payment input,#payment select,#chooseCard,#manual,#toggleRegion,#references')) {
@@ -273,6 +279,12 @@ function refresh() {
   show('manual', !done && !S.awaiting);
   show('verified',!!S.account);
   if (S.step === 1) {
+    show('missing',S.ready && !S.camoufox.ready && S.busy !== 'install');
+    txt('missingText',S.camoufox.error?.message || '尚未安装 Camoufox。');
+    show('installEngine',!S.camoufox.ready);
+    txt('engineStatus',!S.ready ? '正在检测 Camoufox' : S.busy === 'install' ? '正在安装 Camoufox' :
+      S.camoufox.ready ? 'Camoufox · 指纹保护' : 'Camoufox 未就绪');
+    $('engineStatus').className = 'badge ' + (S.camoufox.ready ? 'green' : 'amber');
     show('nodeFields',!local);
     show('networkStatus',!local);
     show('localInfo',local);
@@ -869,8 +881,22 @@ function watch(delay = 350) {
 }
 async function handleState(state) {
   const mode = S.busy;
+  updateEngineError(state.error);
   if (state.warning) toast(state.warning);
   switch (state.status) {
+    case 'installing':
+      status(state.message || '正在下载 Camoufox…','loading',safe(() => stop(1)),'取消');
+      watch(700);
+      return;
+    case 'installed':
+      S.busy = '';
+      await boot();
+      if (S.camoufox.ready) toast('Camoufox 已就绪');
+      return;
+    case 'install_error':
+      S.busy = '';
+      refresh(); failure(state.error);
+      return;
     case 'testing':
       if (state.message && state.message !== S.testMessage) {
         S.testMessage = state.message;
@@ -882,7 +908,7 @@ async function handleState(state) {
       S.busy = '';
       if (state.mode !== S.networkMode) {
         await stop(1);
-        status('网络选择已变化，请重新选择。','error');
+        status('网络已变化，请重新选择环境。','error');
         return;
       }
       S.tested = true;
@@ -953,10 +979,11 @@ async function handleState(state) {
       return;
     case 'awaiting_verification':
       S.busy = ''; S.active = true; S.awaiting = 'verification';
+      txt('waitTitle','官网需要验证');
       refresh();
       status(S.step === 4
-        ? '请在 Chrome 完成网站验证，然后重新核对账号和付款资料。'
-        : '请在本次 Chrome 窗口中完成官网验证，再返回这里。','',safe(() => ask('focus')),'查看窗口');
+        ? '请在独立窗口中完成网站验证，然后重新核对账号和付款资料。'
+        : '请在本次浏览器窗口中完成官网验证，再返回这里。','',safe(() => ask('focus')),'查看窗口');
       watch(1800);
       return;
     case 'authenticated':
@@ -970,7 +997,9 @@ async function handleState(state) {
         txt('avatar',state.account.email.charAt(0).toUpperCase());
         txt('currentPlan',fromSettings ? '邮箱来自官网「设置 → 账户」，当前套餐未确认' :
           state.account.plan ? '当前套餐　' + planName(state.account.plan) : '当前套餐未确认，请以官网为准');
-        refresh(); hint(); post('activate');
+        // Keep the newly opened browser in front. The verified account
+        // remains available here when the user returns to Session.
+        refresh(); hint();
       } else if (mode === 'recheck') {
         S.busy = ''; S.awaiting = ''; refresh(); hint();
       }
@@ -985,7 +1014,7 @@ async function handleState(state) {
         S.outcome = state.status;
         set('cvc');
         if (state.status === 'checkout_attention') {
-          status((state.error?.message || '部分资料未能预填。') + ' 重新预填需再次输入安全码。','error',safe(() => ask('focus')),'查看窗口');
+          status((state.error?.message || '请在官网核对银行卡表单。') + (state.manual ? '' : ' 重新预填需再次输入安全码。'),'error',safe(() => ask('focus')),'查看窗口');
         } else {
           if (state.status === 'payment_action_required') S.outcome = 'checkout_open';
           set('cardNumber');
@@ -994,7 +1023,7 @@ async function handleState(state) {
             $('cardNumber').placeholder = '已清空卡号';
             $('expiry').placeholder = '已清空';
           }
-          status(state.status === 'checkout_ready' ? '资料已预填。请在官网核对金额并确认付款。' : '请在官网核对套餐和账单资料，确认后再付款。','ok');
+          status(state.status === 'checkout_ready' ? '新银行卡资料已预填。请在官网核对金额并确认付款。' : '已打开新银行卡表单，请在官网填写并核对资料。','ok');
         }
         refresh();
       }
@@ -1015,8 +1044,9 @@ async function runJob(mode, op, data = {}) {
   if (testing) { S.tested = false; S.testMessage = ''; }
   if (mode === 'fill') S.outcome = '';
   refresh();
-  status(op === 'useLocalNetwork' ? '正在使用本机环境…' : testing ? '正在通过 Chrome 测试节点…' : mode === 'fill' ? '正在打开所选个人套餐…' : '正在验证官网账号…',
-    'loading', mode === 'fill' ? null : safe(() => stop(testing ? 1 : 2)), '取消');
+  status(mode === 'install' ? '正在准备安装 Camoufox…' : op === 'useLocalNetwork' ? '正在使用本机环境…' : testing ? '正在通过 Camoufox 测试节点…' : mode === 'fill' ? '正在打开所选个人套餐…' :
+    mode === 'login' ? '正在打开 Camoufox 并核对官网账号…' : '正在验证官网账号…',
+    'loading', mode === 'fill' ? null : safe(() => stop(testing || mode === 'install' ? 1 : 2)), '取消');
   try {
     const task = ask(op,data);
     data = null;
@@ -1033,7 +1063,7 @@ async function runJob(mode, op, data = {}) {
   } catch (error) {
     if (S.epoch !== epoch) return;
     S.busy = '';
-    if (error.code === 'CHROME_MISSING') { S.chrome = false; show('missing'); }
+    updateEngineError(error);
     if (mode === 'fill' && S.active) watch(1800);
     refresh(); failure(error);
   }
@@ -1045,7 +1075,7 @@ function fill() {
     cardId:S.selected?.id, card:cardData(), remember:$('rememberCard').checked,
   });
 }
-click('manual',() => confirmAction('在官网手动填写','只打开所选套餐的结账页，不发送这里的卡号或账单信息。','打开结账页',() => runJob('fill','fill',{manual:true})));
+click('manual',() => confirmAction('在官网手动填写','打开所选套餐的结账页，自动切到「银行卡」的新卡表单。不会发送这里的卡号或账单信息。','打开新卡表单',() => runJob('fill','fill',{manual:true})));
 async function stop(target) {
   ++S.epoch; clearTimeout(timer);
   S.busy = 'stop'; refresh(); status('正在关闭独立窗口并清理本次会话…','loading');
@@ -1064,7 +1094,7 @@ function goBack(target) {
   if (S.busy) return;
   if (target !== 1 && (S.awaiting || checkoutDone())) target = 2;
   if (target === 1 || S.awaiting || checkoutDone()) {
-    if (S.active) return confirmAction('结束本次会话？','将关闭本次 Chrome 窗口并清空临时资料。请先确认官网操作已完成。','结束会话',() => stop(target));
+    if (S.active) return confirmAction('结束本次会话？','将关闭本次独立窗口并清空临时资料。请先确认官网操作已完成。','结束会话',() => stop(target));
     return stop(target);
   }
   if (target < S.step) {
@@ -1091,7 +1121,7 @@ click('next',async () => {
     const { token,data,error } = inspectDraft();
     if (error) { $('token').focus(); return failure(error); }
     // A pasted address may stop a mismatched login. It cannot supply the
-    // account displayed by the app, unlock a card or substitute for Chrome.
+    // account displayed by the app, unlock a card or substitute for the official session check.
     const email = data?.user?.email;
     const expectedEmail = typeof email === 'string' && email.length <= 254 &&
       /^[^\s@*•…]+@[^\s@*•…]+\.[^\s@*•…]+$/.test(email.trim()) ? email.trim() : undefined;
@@ -1192,7 +1222,7 @@ async function showReleases() {
 function settings() {
   const items = [
     create('div', 'Session · 个人订阅' + ($('preview').hidden ? ' ' + S.version : ' · 开发预览')),
-    create('p','使用已安装的 Google Chrome 和独立的临时窗口。关闭会话后清理本次浏览数据。'),
+    create('p','Camoufox ' + S.camoufox.version + (S.camoufox.ready ? ' 已就绪。' : ' 尚未就绪。') + '启用浏览器自带的指纹保护，关闭 WebRTC。结束会话后清理临时浏览数据。'),
     create('p','本机环境沿用系统网络设置。代理环境只通过指定节点连接，失败时不会自动切换到本机环境。'),
     create('p','勾选保存后，节点密码、完整卡号和账单等资料会明文存入 ~/.config/chatgpt-session-launcher/personal-v2/profiles.json。登录凭证和安全码不会写入。'),
     button('管理已存卡片',manageCards,'picker'),
@@ -1225,8 +1255,10 @@ window.sessionClose = () => {
     S.busy = 'stop'; refresh(); status('正在清理本次会话…','loading');
     post('close');
   };
-  if (S.active || S.busy || val('token') || val('password')) {
-    confirmAction('退出 Session？','本次独立 Chrome 窗口会关闭。请先确认官网操作已完成，未保存的输入将被清空。','退出',close);
+  if (S.busy === 'install') {
+    confirmAction('停止安装并退出？','已下载的临时文件会被清理。','停止并退出',close);
+  } else if (S.active || S.busy || val('token') || val('password')) {
+    confirmAction('退出 Session？','本次独立窗口会关闭。请先确认官网操作已完成，未保存的输入将被清空。','退出',close);
   } else close();
 };
 $('bar').addEventListener('mousedown',e => { if (e.button === 0 && !e.target.closest('button')) post('drag'); });
@@ -1240,12 +1272,11 @@ document.addEventListener('keydown', e => {
 async function boot(first = false) {
   try {
     const result = await ask('boot');
-    S.chrome = result.installed;
+    S.camoufox = result.camoufox;
     S.storage = result.storage;
     S.ready = true;
     S.version = result.version ?? '';
     show('preview',!!result.preview);
-    show('missing',!S.chrome);
     S.savedNode = result.node;
     if (first && result.node) setNode(result.node);
     refresh(); hint();
@@ -1254,7 +1285,11 @@ async function boot(first = false) {
     status(error.message,'error',() => boot(first),'重新连接');
   }
 }
-click('chromeCheck',() => boot());
+click('engineCheck',() => boot());
+click('installEngine',() => {
+  if (S.busy || S.step !== 1 || S.camoufox.ready) return;
+  confirmAction('安装 Camoufox？','从 GitHub 下载约 1.3 GB 的官方内核，校验后解压到本机缓存。安装时需要 4.5 GB 可用空间，安装后约占 2.5 GB。下载使用系统网络，与节点设置无关。','下载并安装',() => runJob('install','installCamoufox'));
+});
 clearCard();
 goto(1);
 await boot(true);

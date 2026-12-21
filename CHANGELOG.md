@@ -2,9 +2,18 @@
 
 安装包和对应的源代码入口见 [GitHub Releases](https://github.com/fchangjun/session-personal/releases)。每次更新请先阅读该版本的系统要求和签名说明。
 
+## 1.3.0 · 公开预览 · 2026 年 12 月 21 日
+
+[下载这个版本的 Mac 安装包](https://github.com/fchangjun/session-personal/releases/tag/v1.3.0)　·　[安装与升级说明](docs/install.md)
+
+- 手动填写和自动预填都会先切到官网「银行卡」的新卡表单。应用按控件标识、名称和选中状态定位入口，等到新卡号可输入才继续。已打开的新卡表单会保留，官网保存的旧卡不会被更新。
+- 本机和代理环境统一使用 Camoufox。第二步粘贴本人的 sessionToken 或完整会话 JSON，即可打开独立窗口并核对账号。
+- 优先请求简体中文页面，使用 macOS 系统字体。启用内核自带的指纹保护，结束会话后清理临时资料。
+- 首屏可按需安装和重新检测指定版本的 Camoufox。安装前核对文件大小和 SHA-256，缺少组件时不会切换到其他浏览器。
+
 ## 1.2.0 · 公开预览 · 2026 年 12 月 20 日
 
-[下载这个版本的 Mac 安装包](https://github.com/fchangjun/session-personal/releases/tag/v1.2.0)　·　[安装与升级说明](docs/install.md)
+[下载这个版本的 Mac 安装包](https://github.com/fchangjun/session-personal/releases/tag/v1.2.0)　·　[安装与升级说明](https://github.com/fchangjun/session-personal/blob/v1.2.0/docs/install.md)
 
 - 可以在卡号框粘贴单张卡的资料，核对识别出的有效期、安全码和持卡人。换贴另一张卡时会清空上一张卡的这三项资料。
 - 卡号和本次安全码可以分别查看，切换窗口或经过 15 秒后自动隐藏。
@@ -13,7 +22,7 @@
 
 ## 1.1.0 · 公开预览 · 2026 年 12 月 18 日
 
-[下载这个版本的 Mac 安装包](https://github.com/fchangjun/session-personal/releases/tag/v1.1.0)　·　[安装与升级说明](docs/install.md)
+[下载这个版本的 Mac 安装包](https://github.com/fchangjun/session-personal/releases/tag/v1.1.0)　·　[安装与升级说明](https://github.com/fchangjun/session-personal/blob/v1.1.0/docs/install.md)
 
 - 首屏只保留「本机环境」「代理环境」，代理检测不限制出口地区。
 - 勾选保存的资料写入个人目录下的明文 JSON，不访问旧钥匙串。继续只读匹配旧版 cards.json。
@@ -22,7 +31,7 @@
 
 ## 1.0.0 · 首次公开发布 · 2026 年 12 月 17 日
 
-[下载这个版本的 Mac 安装包](https://github.com/fchangjun/session-personal/releases/tag/v1.0.0)　·　[安装与更新说明](docs/install.md)
+[下载这个版本的 Mac 安装包](https://github.com/fchangjun/session-personal/releases/tag/v1.0.0)　·　[安装与更新说明](https://github.com/fchangjun/session-personal/blob/v1.0.0/docs/install.md)
 
 Session 从 **1.0.0** 开始对外编号。首个公开预览版提供 Apple 芯片 Mac 的 DMG 安装包，内置运行时，无需安装开发工具。应用和内置服务使用普通临时签名，没有开启强化运行时，未经 Apple 公证，macOS 可能阻止首次启动。
 

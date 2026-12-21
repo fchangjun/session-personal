@@ -1,4 +1,4 @@
-//! All checkout decisions and state live here. Chrome evaluates only short DOM
+//! All checkout decisions and state live here. The browser evaluates short DOM
 //! operations in an isolated world. No code accepts terms or submits a form.
 use crate::{
     browser::{Browser, Frame, Page},
@@ -72,7 +72,7 @@ fn check_challenge(browser: &mut Browser, page: &Page) -> Result<()> {
             let _ = browser.bring(page);
             Err(issue(
                 "VERIFICATION_REQUIRED",
-                "请在 Chrome 完成网站验证，然后返回这里继续。",
+                "请在独立浏览器中完成网站验证，然后返回这里继续。",
             ))
         }
         Ok(false) => Ok(()),
@@ -151,10 +151,20 @@ fn inspect(browser: &mut Browser, page: &Page) -> Result<Vec<Frame>> {
     {
         return Err(changed());
     }
-    Ok(frames
-        .into_iter()
-        .filter(|f| allowed_frame(f, &page.url))
-        .collect())
+    let mut verified = Vec::with_capacity(frames.len());
+    for frame in frames {
+        // A checkout includes unrelated sandboxed helpers alongside the
+        // actual payment widget. Exclude them before probing controls or
+        // sending field values. Never continue without the exact top page.
+        if !allowed_frame(&frame, &page.url) || !dom::in_scope(browser, &frame)? {
+            if frame.ancestors.is_empty() {
+                return Err(changed());
+            }
+            continue;
+        }
+        verified.push(frame);
+    }
+    Ok(verified)
 }
 
 // A pre-existing checkout tab can belong to another order or merchant.
@@ -191,6 +201,8 @@ pub fn prepare(browser: &mut Browser, plan: &str, card: Option<&Value>, email: &
     }
     let mut page = open(browser, plan)?;
     browser.bring(&page)?;
+    // Both paths must land on the new-card editor, including a reused tab.
+    form::choose_payment(browser, &mut page, plan)?;
     if let Some(data) = card {
         form::fill(browser, &mut page, plan, data, email)?;
     } else {

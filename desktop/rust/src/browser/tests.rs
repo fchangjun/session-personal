@@ -1,21 +1,101 @@
 use super::*;
-use base64::{engine::general_purpose::STANDARD, Engine};
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 
 impl Browser {
-    /// Test-only offline interception. In a fixture Chrome, unknown URLs fail
-    /// locally. Neither the fixture registry nor the Fetch handler is shipped.
+    /// Test-only offline interception. Unknown URLs fail locally. No fixture
+    /// registry or interception handler is shipped with the application.
     pub fn mock(&mut self, url: &str, status: u16, content_type: &str, content: &str) {
-        let first = self.fixtures.is_empty();
         let url = url.split('#').next().unwrap();
         self.fixtures.insert(url.into(),json!({"responseCode":status,
             "responseHeaders":[{"name":"Content-Type","value":format!("{content_type}; charset=utf-8")}],
             "body":STANDARD.encode(content)}));
-        if first {
-            for session in self.sessions.values().cloned().collect::<Vec<_>>() {
-                self.cdp(Some(&session), "Fetch.enable", json!({})).unwrap();
-            }
-        }
     }
+}
+
+#[test]
+#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+fn offline_camoufox_window_uses_a_fresh_profile_and_private_pipeline() {
+    // Exercise the same visible-window flags as the desktop app. Requests
+    // stay inside the local fixture and the browser closes with this test.
+    let mut b = Browser::launch(None, 1280, 800, false, Arc::default()).unwrap();
+    let path = b._profile.path().to_path_buf();
+    let page = b.pages().unwrap().remove(0);
+    let url = "https://example.test/";
+    b.mock(url, 200, "text/html", "<title>Session · 本机测试</title><main>Camoufox 本机测试</main><script>window.pageOnly = true</script>");
+    b.navigate(&page, url).unwrap();
+    b.focus().unwrap();
+    let frame = b.main_frame(&page).unwrap();
+    assert_eq!(
+        b.evaluate(
+            &frame,
+            "[document.title,typeof window.pageOnly, typeof RTCPeerConnection, document.cookie]"
+        )
+        .unwrap(),
+        json!(["Session · 本机测试", "undefined", "undefined", ""])
+    );
+    assert!(b.alive());
+    drop(b);
+    assert!(!path.exists());
+}
+
+#[test]
+#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+fn offline_camoufox_identity_recheck_and_cleanup() {
+    let cancel = Arc::new(AtomicBool::new(false));
+    let mut b = Browser::launch(None, 1280, 800, true, cancel.clone()).unwrap();
+    let path = b._profile.path().to_path_buf();
+    assert!(path.is_dir());
+    assert!(b.login("").is_err());
+    let home = "https://chatgpt.com/";
+    let api = "https://chatgpt.com/api/auth/session";
+    b.mock(home, 200, "text/html", "<main>Example</main>");
+    b.mock(api, 401, "application/json", "{}");
+    assert_eq!(b.login("fixture").unwrap()["reason"], "unauthorized");
+    b.mock(api,200,"application/json",r#"{"user":{"email":"user@example.test"},"accessToken":"local-fixture","account":{"planType":"free"}}"#);
+    assert_eq!(
+        b.verify().unwrap(),
+        json!({"kind":"authenticated","account":{"email":"user@example.test","plan":"free"}})
+    );
+    let page = b.pages().unwrap().remove(0);
+    let frame = b.main_frame(&page).unwrap();
+    assert_eq!(
+        b.evaluate(&frame, "typeof RTCPeerConnection").unwrap(),
+        "undefined"
+    );
+    b.mock(
+        home,
+        200,
+        "text/html",
+        "<div id=challenge-stage>Test only</div>",
+    );
+    b.reload(&page).unwrap();
+    assert!(b.evaluate(&frame, "true").is_err());
+    assert_eq!(b.verify().unwrap()["kind"], "attention");
+    let tab = b.new_page().unwrap();
+    assert_eq!(b.pages().unwrap().len(), 2);
+    b.close_page(&tab).unwrap();
+    assert_eq!(b.pages().unwrap().len(), 1);
+    cancel.store(true, Ordering::Release);
+    assert_eq!(b.focus().unwrap_err()["code"], "CANCELLED");
+    drop(b);
+    assert!(!path.exists());
+}
+
+#[test]
+#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+fn offline_camoufox_trace_refuses_a_wrong_mime_or_challenge() {
+    let mut b = Browser::launch(None, 1280, 800, true, Arc::default()).unwrap();
+    let url = "https://www.cloudflare.com/cdn-cgi/trace";
+    b.mock(url, 200, "text/html", "ip=192.0.2.6");
+    b.mock(
+        "https://chatgpt.com/cdn-cgi/trace",
+        403,
+        "text/plain",
+        "ip=192.0.2.9",
+    );
+    assert_eq!(b.trace().unwrap_err()["code"], "PROXY_CHECK_FAILED");
+    b.mock(url, 200, "text/plain", "ip=192.0.2.8\nloc=US");
+    assert_eq!(b.trace().unwrap(), json!({"exitIp":"192.0.2.8"}));
 }
 
 #[test]
@@ -49,10 +129,8 @@ fn session_input_validation_and_secure_chunking() {
 }
 
 #[test]
-fn offline_browser_pipe_frames_and_cleanup() {
-    if !installed() {
-        return;
-    }
+#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+fn offline_camoufox_browser_pipe_frames_and_cleanup() {
     let cancel = Arc::new(AtomicBool::new(false));
     let mut browser = Browser::launch(None, 1280, 800, true, cancel.clone()).unwrap();
     let path = browser._profile.path().to_path_buf();
@@ -98,7 +176,7 @@ fn offline_browser_pipe_frames_and_cleanup() {
     cancel.store(true, Ordering::Release);
     assert_eq!(
         browser
-            .cdp(None, "Browser.getVersion", json!({}))
+            .command(None, "Browser.getInfo", json!({}))
             .unwrap_err()["code"],
         "CANCELLED"
     );
@@ -107,10 +185,8 @@ fn offline_browser_pipe_frames_and_cleanup() {
 }
 
 #[test]
-fn offline_identity_session_settings_and_challenge() {
-    if !installed() {
-        return;
-    }
+#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+fn offline_camoufox_identity_session_settings_and_challenge() {
     let mut b = Browser::launch(None, 1280, 800, true, Arc::new(AtomicBool::new(false))).unwrap();
     let endpoint = "https://chatgpt.com/api/auth/session";
     b.mock(
@@ -147,10 +223,8 @@ fn offline_identity_session_settings_and_challenge() {
 }
 
 #[test]
-fn offline_proxy_probe_fails_closed() {
-    if !installed() {
-        return;
-    }
+#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+fn offline_camoufox_proxy_probe_fails_closed() {
     let mut b = Browser::launch(None, 1280, 800, true, Arc::new(AtomicBool::new(false))).unwrap();
     let first = "https://www.cloudflare.com/cdn-cgi/trace";
     let second = "https://chatgpt.com/cdn-cgi/trace";
@@ -162,10 +236,8 @@ fn offline_proxy_probe_fails_closed() {
 }
 
 #[test]
-fn offline_settings_requires_exact_identity_and_preserves_drafts() {
-    if !installed() {
-        return;
-    }
+#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+fn offline_camoufox_settings_requires_exact_identity_and_preserves_drafts() {
     let mut b = Browser::launch(None, 1280, 800, true, Arc::new(AtomicBool::new(false))).unwrap();
     let home = "https://chatgpt.com/";
     let settings = "https://chatgpt.com/settings/account";
@@ -227,10 +299,8 @@ fn offline_settings_requires_exact_identity_and_preserves_drafts() {
 }
 
 #[test]
-fn offline_hosted_checkout_uses_temporary_site_tab_and_cancellation_interrupts_eval() {
-    if !installed() {
-        return;
-    }
+#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+fn offline_camoufox_hosted_checkout_uses_temporary_site_tab_and_cancellation_interrupts_eval() {
     let cancel = Arc::new(AtomicBool::new(false));
     let mut b = Browser::launch(None, 1280, 800, true, cancel.clone()).unwrap();
     let hosted = "https://pay.openai.com/c/pay/example";
@@ -268,10 +338,8 @@ fn offline_hosted_checkout_uses_temporary_site_tab_and_cancellation_interrupts_e
 }
 
 #[test]
-fn offline_trace_rejects_redirection_to_a_valid_body() {
-    if !installed() {
-        return;
-    }
+#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+fn offline_camoufox_trace_rejects_redirection_to_a_valid_body() {
     let mut b = Browser::launch(None, 1280, 800, true, Arc::new(AtomicBool::new(false))).unwrap();
     let trace = "https://www.cloudflare.com/cdn-cgi/trace";
     let redirect = "https://www.cloudflare.com/redirect";
@@ -289,10 +357,8 @@ fn offline_trace_rejects_redirection_to_a_valid_body() {
 }
 
 #[test]
-fn offline_chrome_sends_both_probes_through_the_selected_bridge() {
-    if !installed() {
-        return;
-    }
+#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+fn offline_camoufox_sends_both_probes_through_the_selected_bridge() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     let bridge = format!("http://{}", listener.local_addr().unwrap());

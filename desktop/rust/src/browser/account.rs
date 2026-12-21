@@ -74,7 +74,7 @@ fn attention() -> Value {
     json!({"kind":"attention"})
 }
 
-// Reduce the response inside Chrome. No raw session body, access token,
+// Reduce the response inside the browser. No raw session body, access token,
 // challenge body, HTML, headers or upstream error can reach the desktop.
 const SESSION: &str = r#"(async()=>{
     if (location.origin !== 'https://chatgpt.com' || top !== self) return {kind:'attention'};
@@ -173,9 +173,9 @@ impl Browser {
             .into_iter()
             .find(|p| p.url == "about:blank")
             .ok_or_else(closed)?;
-        self.cdp(
+        self.command(
             None,
-            "Storage.setCookies",
+            "Browser.setCookies",
             json!({"cookies":cookies(&token)}),
         )?;
         drop(token);

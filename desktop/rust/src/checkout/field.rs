@@ -76,7 +76,13 @@ impl Field {
         let mut candidate = None;
         let mut ambiguous = false;
         for frame in frames {
-            let reply = dom::run(browser, frame, FIELDS, json!({"selectors":selectors}))?;
+            let reply = dom::run(
+                browser,
+                frame,
+                FIELDS,
+                json!({"selectors":selectors,
+                "number":self == Number, "cardField":self.card_field()}),
+            )?;
             let Some(index) = reply["index"].as_u64().map(|v| v as usize) else {
                 continue;
             };
@@ -93,6 +99,10 @@ impl Field {
             )));
         }
         Ok(candidate)
+    }
+
+    fn card_field(self) -> bool {
+        matches!(self, Number | Expiry | Month | Year | Cvc | Cardholder)
     }
 
     fn native_fill(
@@ -114,14 +124,12 @@ impl Field {
             _ => raw,
         };
         args["mode"] = json!("focus");
-        if dom::run_with_gesture(browser, frame, FIELDS, args.clone(), true)?.as_str()
-            != Some("focused")
-        {
+        if dom::run(browser, frame, FIELDS, args.clone())?.as_str() != Some("focused") {
             return Ok(json!("retry"));
         }
         browser.replace_focused_text(frame, text)?;
         args["mode"] = json!("finish");
-        dom::run_with_gesture(browser, frame, FIELDS, args, true)
+        dom::run(browser, frame, FIELDS, args)
     }
 
     pub(super) fn apply(
@@ -154,14 +162,8 @@ impl Field {
                         "aliases":self.aliases(input.value,input.country),
                         "country":self==Country, "year":self==Year, "expiry":self==Expiry,
                         "digits":matches!(self,Number|Expiry|Cvc), "verify":input.verify,
-                        "cardField":matches!(self,Number|Expiry|Month|Year|Cvc)});
-                    let mut result = match dom::run_with_gesture(
-                        browser,
-                        &frame,
-                        FIELDS,
-                        args.clone(),
-                        !input.verify,
-                    ) {
+                        "number":self==Number, "cardField":self.card_field()});
+                    let mut result = match dom::run(browser, &frame, FIELDS, args.clone()) {
                         Ok(v) => v,
                         Err(e) if transient(&e) && retries < 3 => {
                             retries += 1;
@@ -230,9 +232,16 @@ pub(super) struct Input<'a> {
 // Do not use broad "type into focused element" APIs without binding the frame
 // and active element first. Return only a status code, never form values.
 const FIELDS: &str = r#"
+// Do not touch a saved-card expiry/CVC editor while its panel animates
+// away. Only compare mask markers here, never return an input's value.
+const savedEditor = el => args.cardField && !!el.closest(
+  '#saved-panel,#saved-card,[data-testid="saved-card"],[data-testid="saved-panel"],[aria-labelledby~="saved-tab"],[role="tabpanel"][data-state="inactive"]'
+);
+const masked = el => args.number && (/(?:[•●*·xX]\s*){3,}/.test(el.value) ||
+  (el.maxLength > 0 && el.maxLength <= 4));
 const eligible = el=> visible(el) && enabled(el) && !el.readOnly && !el.matches(
   '[aria-readonly="true"],[autocomplete~="shipping" i],input:is([type="submit"],[type="image"],[type="button"],[type="radio"],[type="checkbox"],[type="file"],[type="hidden"])'
-);
+) && !savedEditor(el) && !masked(el);
 for(let index=0;index<args.selectors.length;index++) {
   const matches=all(document,args.selectors[index]).filter(eligible);
   if (!matches.length) continue;
@@ -327,7 +336,7 @@ for(let index=0;index<args.selectors.length;index++) {
         }
       }
       if (!live()) return 'retry';
-      // Never send card data through a later, focus-dependent CDP command.
+      // Never send card data through a later, focus-dependent browser command.
       // The isolated world can update this exact input even if editing is disabled.
       if (!equal() && args.cardField) {
         if (!focused()) return 'retry';

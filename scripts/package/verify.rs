@@ -141,7 +141,7 @@ fn boot(app: &Path, home: &Path) -> Result<()> {
             .lines()
             .any(|s| s == "SESSION_INSTALL_OK")
     {
-        return Err("安装副本启动自检失败，请检查 WebKit 与本机 Chrome。".into());
+        return Err("安装副本启动自检失败，请检查 WebKit 与浏览器内核。".into());
     }
     Ok(())
 }

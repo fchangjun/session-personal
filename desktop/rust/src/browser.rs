@@ -1,17 +1,22 @@
-//! Dedicated Chrome process and synchronous, cancellable CDP transport.
+//! Dedicated Camoufox process with a private, cancellable pipe.
 //! All user-facing errors are fixed strings. Raw browser messages can contain
 //! cookies, addresses or payment details and must never enter the UI or logs.
 mod account;
+mod camoufox;
+mod install;
+mod juggler;
 mod navigation;
 mod process;
 #[cfg(test)]
 mod tests;
 use crate::flow::{issue, Reply};
 pub use account::validate_token;
+pub use install::{install_camoufox, install_progress};
 pub use process::recover_profiles;
 use serde_json::{json, Value};
+#[cfg(test)]
+use std::collections::HashMap;
 use std::{
-    collections::HashMap,
     io::{self, BufRead, BufReader, Write},
     os::unix::{fs::PermissionsExt, net::UnixStream},
     process::Child,
@@ -24,7 +29,7 @@ use std::{
 };
 use tempfile::TempDir;
 
-const CDP_TIMEOUT: Duration = Duration::from_secs(18);
+const COMMAND_TIMEOUT: Duration = Duration::from_secs(18);
 const WORLD: &str = "session-private";
 const MAX_MESSAGE: usize = 8 * 1024 * 1024;
 fn closed() -> Value {
@@ -43,9 +48,21 @@ fn timed_out() -> Value {
     issue("BROWSER_TIMEOUT", "等待浏览器响应超时，请检查网络后重试。")
 }
 
-pub fn installed() -> bool {
-    std::fs::metadata(process::CHROME)
-        .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+pub fn require_installed() -> Result<(), Value> {
+    camoufox::executable().map(|_| ())
+}
+
+pub fn availability() -> Value {
+    let fox = camoufox::executable();
+    json!({"camoufox":{
+        "version":camoufox::VERSION, "ready":fox.is_ok(), "error":fox.err()
+    }})
+}
+
+pub fn check_camoufox() -> bool {
+    camoufox::executable()
+        .and_then(|exe| camoufox::verify_runtime(&exe, &AtomicBool::new(false)))
+        .is_ok()
 }
 
 #[derive(Clone)]
@@ -55,7 +72,7 @@ pub struct Page {
     pub opener: Option<String>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Frame {
     pub id: String,
     pub url: String,
@@ -69,12 +86,11 @@ pub struct Browser {
     writer: UnixStream,
     reader: BufReader<UnixStream>,
     partial: Vec<u8>,
-    // Drop after Chrome has exited and released its lock.
+    // Drop after the browser process has released its lock.
     _profile: TempDir,
     cancel: Arc<AtomicBool>,
     next_id: u64,
-    sessions: HashMap<String, String>,
-    navigation: Option<navigation::Navigation>,
+    state: juggler::State,
     pub checkout: Option<(String, String, String)>,
     #[cfg(test)]
     fixtures: HashMap<String, Value>,
@@ -91,26 +107,21 @@ impl Browser {
         if cancel.load(Ordering::Acquire) {
             return Err(cancelled());
         }
-        if !installed() {
-            return Err(issue(
-                "CHROME_MISSING",
-                "未找到 Google Chrome，请安装到“应用程序”后重新检测。",
-            ));
-        }
+        let exe = camoufox::executable()?;
+        camoufox::verify_runtime(&exe, &cancel)?;
         if !(640..=3840).contains(&width) || !(480..=2160).contains(&height) {
             return Err(issue(
                 "INVALID_ENVIRONMENT",
                 "请检查浏览器窗口的宽度和高度。",
             ));
         }
-        let start_issue = || {
-            issue(
-                "BROWSER_START_FAILED",
-                "无法启动独立 Chrome，请检查浏览器与本机目录权限。",
-            )
-        };
-        let (child, writer, reader, profile) =
-            process::spawn(proxy, width, height, headless).map_err(|_| start_issue())?;
+        let (child, writer, reader, profile) = process::spawn(&exe, proxy, width, height, headless)
+            .map_err(|_| {
+                issue(
+                    "CAMOUFOX_START_FAILED",
+                    "无法启动 Camoufox，请检查内核版本与目录权限。",
+                )
+            })?;
         let mut browser = Self {
             child,
             writer,
@@ -119,22 +130,24 @@ impl Browser {
             _profile: profile,
             cancel,
             next_id: 0,
-            sessions: HashMap::new(),
-            navigation: None,
+            state: juggler::State::default(),
             checkout: None,
             #[cfg(test)]
             fixtures: HashMap::new(),
         };
-        let deadline = Instant::now() + CDP_TIMEOUT;
-        while Instant::now() < deadline {
-            match browser.pages() {
-                Ok(pages) if pages.iter().any(|p| p.url == "about:blank") => return Ok(browser),
-                Ok(_) => thread::sleep(Duration::from_millis(40)),
-                Err(e) if e["code"] == "CANCELLED" => return Err(e),
-                Err(_) => break,
+        // The first content process and font cache can take longer than a single command.
+        let deadline = Instant::now() + Duration::from_secs(60);
+        browser.start_driver(proxy, deadline).map_err(|e| {
+            if e["code"] == "CANCELLED" {
+                e
+            } else {
+                issue(
+                    "CAMOUFOX_START_FAILED",
+                    "Camoufox 内核未就绪，请关闭本次窗口后重试。",
+                )
             }
-        }
-        Err(start_issue())
+        })?;
+        Ok(browser)
     }
 
     fn guard(&self, deadline: Instant) -> Result<(), Value> {
@@ -199,28 +212,7 @@ impl Browser {
         let session = message["sessionId"].as_str().unwrap_or_default();
         let params = &message["params"];
         let method = message["method"].as_str().unwrap_or_default();
-        if let Some(nav) = self.navigation.as_mut() {
-            nav.update(session, method, params);
-        }
-        match method {
-            "Target.detachedFromTarget" => {
-                if let Some(id) = params["sessionId"].as_str() {
-                    self.sessions.retain(|_, s| s != id);
-                }
-            }
-            #[cfg(test)]
-            "Fetch.requestPaused" => {
-                let url = params["request"]["url"].as_str().unwrap_or_default();
-                let mut body = self
-                    .fixtures
-                    .get(url)
-                    .cloned()
-                    .unwrap_or_else(|| json!({"responseCode":404,"body":""}));
-                body["requestId"] = params["requestId"].clone();
-                self.send(Some(session), "Fetch.fulfillRequest", body)?;
-            }
-            _ => {}
-        }
+        self.on_event(session, method, params)?;
         Ok(message)
     }
     fn until(
@@ -238,74 +230,26 @@ impl Browser {
                 if received.get("error").is_some() {
                     return Err(interrupted());
                 }
-                return received
+                // Juggler omits the result property for void commands.
+                return Ok(received
                     .get_mut("result")
                     .map(Value::take)
-                    .ok_or_else(interrupted);
+                    .unwrap_or(Value::Null));
             }
         }
     }
-    pub fn cdp(&mut self, session: Option<&str>, method: &str, params: Value) -> Reply {
-        self.until(session, method, params, Instant::now() + CDP_TIMEOUT)
+    fn command(&mut self, session: Option<&str>, method: &str, params: Value) -> Reply {
+        self.until(session, method, params, Instant::now() + COMMAND_TIMEOUT)
     }
     pub fn alive(&mut self) -> bool {
-        // Chrome may keep the application process running after the last tab
-        // closes on macOS. In that case release the isolated session too.
+        // macOS may keep the application process running after the last tab
+        // closes. In that case release the isolated session too.
         matches!(self.child.try_wait(), Ok(None))
             && self.pages().is_ok_and(|pages| !pages.is_empty())
     }
-    fn targets(&mut self) -> Result<Vec<Value>, Value> {
-        let mut result = self.cdp(None, "Target.getTargets", json!({}))?;
-        result["targetInfos"]
-            .as_array_mut()
-            .map(std::mem::take)
-            .ok_or_else(interrupted)
-    }
-    pub fn pages(&mut self) -> Result<Vec<Page>, Value> {
-        Ok(self
-            .targets()?
-            .into_iter()
-            .filter(|t| t["type"] == "page" && t.get("subtype").is_none())
-            .filter_map(|t| {
-                Some(Page {
-                    id: t["targetId"].as_str()?.to_owned(),
-                    url: t["url"].as_str()?.to_owned(),
-                    opener: t["openerId"].as_str().map(str::to_owned),
-                })
-            })
-            .collect())
-    }
-    pub fn new_page(&mut self) -> Result<Page, Value> {
-        let result = self.cdp(None, "Target.createTarget", json!({"url":"about:blank"}))?;
-        Ok(Page {
-            id: result["targetId"]
-                .as_str()
-                .ok_or_else(interrupted)?
-                .to_owned(),
-            url: "about:blank".into(),
-            opener: None,
-        })
-    }
-    pub fn close_page(&mut self, page: &Page) -> Reply {
-        let result = self.cdp(None, "Target.closeTarget", json!({"targetId":page.id}))?;
-        // closeTarget only acknowledges the request. A following account
-        // check must not select a temporary tab that is still being removed.
-        let deadline = Instant::now() + Duration::from_secs(2);
-        loop {
-            let targets = self.until(None, "Target.getTargets", json!({}), deadline)?;
-            if !targets["targetInfos"]
-                .as_array()
-                .is_some_and(|tabs| tabs.iter().any(|target| target["targetId"] == page.id))
-            {
-                return Ok(result);
-            }
-            thread::sleep(Duration::from_millis(30));
-        }
-    }
     pub fn bring(&mut self, page: &Page) -> Reply {
-        self.cdp(None, "Target.activateTarget", json!({"targetId":page.id}))?;
-        let session = self.attach(&page.id)?;
-        self.cdp(Some(&session), "Page.bringToFront", json!({}))?;
+        let session = self.session_for(&page.id)?;
+        self.command(Some(&session), "Page.bringToFront", json!({}))?;
         Ok(json!({"focused":true}))
     }
     pub fn focus(&mut self) -> Reply {
@@ -316,186 +260,22 @@ impl Browser {
             .and_then(|(id, _, _)| pages.iter().find(|p| p.id == *id));
         self.bring(checkout.or_else(|| pages.first()).ok_or_else(closed)?)
     }
-    fn attach(&mut self, target: &str) -> Result<String, Value> {
-        if let Some(session) = self.sessions.get(target) {
-            return Ok(session.clone());
-        }
-        let response = self.cdp(
-            None,
-            "Target.attachToTarget",
-            json!({"targetId":target,"flatten":true}),
-        )?;
-        let session = response["sessionId"]
-            .as_str()
-            .ok_or_else(interrupted)?
-            .to_owned();
-        #[cfg(test)]
-        if !self.fixtures.is_empty() {
-            self.cdp(Some(&session), "Fetch.enable", json!({}))?;
-        }
-        self.sessions.insert(target.to_owned(), session.clone());
-        Ok(session)
-    }
-    fn tree(&mut self, target: &str) -> Result<(String, Value), Value> {
-        let session = self.attach(target)?;
-        let mut response = self.cdp(Some(&session), "Page.getFrameTree", json!({}))?;
-        Ok((session, response["frameTree"].take()))
-    }
-    #[cfg(test)]
-    pub fn frames(&mut self, page: &Page) -> Result<Vec<Frame>, Value> {
-        self.frames_matching(page, |_| true)
-    }
     pub fn frames_matching(
         &mut self,
         page: &Page,
         allow: impl Fn(&str) -> bool,
     ) -> Result<Vec<Frame>, Value> {
-        let (session, tree) = self.tree(&page.id)?;
-        let mut frames = vec![];
-        add_tree(&mut frames, &session, &tree, &[])?;
-        // Site isolation places third-party fields in separate renderer
-        // targets. Only attach to allowed origins linked by parentId.
-        let mut candidates: Vec<_> = self
-            .targets()?
-            .into_iter()
-            .filter(|t| t["type"] == "iframe" && t["url"].as_str().is_some_and(&allow))
-            .filter_map(|t| self.tree(t["targetId"].as_str()?).ok())
-            .collect();
-        loop {
-            let n = frames.len();
-            candidates.retain(|(session, tree)| {
-                let Some(parent) = frames.iter().find(|f| tree["frame"]["parentId"] == f.id) else {
-                    return true;
-                };
-                let mut parents = parent.ancestors.clone();
-                parents.insert(0, parent.url.clone());
-                let _ = add_tree(&mut frames, session, tree, &parents);
-                false
-            });
-            if frames.len() == n {
-                break;
-            }
-        }
+        let mut frames = self.frames(page)?;
+        frames.retain(|f| f.ancestors.is_empty() || allow(&f.url));
         Ok(frames)
     }
-    fn main_frame(&mut self, page: &Page) -> Result<Frame, Value> {
-        let (session, tree) = self.tree(&page.id)?;
-        frame_info(&session, &tree["frame"], &[])
-    }
-    pub fn evaluate(&mut self, frame: &Frame, expression: &str) -> Reply {
-        self.evaluate_with_gesture(frame, expression, false)
-    }
-    pub fn evaluate_with_gesture(
-        &mut self,
-        frame: &Frame,
-        expression: &str,
-        user_gesture: bool,
-    ) -> Reply {
-        let session = Some(frame.session.as_str());
-        let world = self.cdp(
-            session,
-            "Page.createIsolatedWorld",
-            json!({"frameId":frame.id,"worldName":WORLD}),
-        )?;
-        let id = world["executionContextId"]
-            .as_u64()
-            .ok_or_else(interrupted)?;
-        // The checks are intentionally separate. A loader can change without
-        // a URL change; a history change can occur without a new loader.
-        let tree = self.cdp(session, "Page.getFrameTree", json!({}))?;
-        if !same_document(&tree["frameTree"], frame) {
-            return Err(interrupted());
-        }
-        let expression = format!(
-            "(()=>{{if(location.href!=={})throw Error();return (\n{}\n);}})()",
-            json!(frame.url),
-            expression
-        );
-        let mut result = self.cdp(
-            session,
-            "Runtime.evaluate",
-            json!({"contextId":id,"expression":expression,
-            "userGesture":user_gesture,"returnByValue":true,"awaitPromise":true,"timeout":16500,"silent":true}),
-        )?;
-        if result.get("exceptionDetails").is_some() {
-            return Err(interrupted());
-        }
-        Ok(result["result"]["value"].take())
-    }
-    pub fn replace_focused_text(&mut self, frame: &Frame, text: &str) -> Reply {
-        let session = Some(frame.session.as_str());
-        let tree = self.cdp(session, "Page.getFrameTree", json!({}))?;
-        if !same_document(&tree["frameTree"], frame) {
-            return Err(interrupted());
-        }
-        // The caller has selected the previous value. A separate deletion
-        // could move focus before the replacement reaches the form.
-        if text.is_empty() {
-            for kind in ["keyDown", "keyUp"] {
-                self.cdp(
-                    session,
-                    "Input.dispatchKeyEvent",
-                    json!({"type":kind,"key":"Backspace","code":"Backspace","windowsVirtualKeyCode":8}),
-                )?;
-            }
-        } else {
-            self.cdp(session, "Input.insertText", json!({"text":text}))?;
-        }
-        let after = self.cdp(session, "Page.getFrameTree", json!({}))?;
-        if !same_document(&after["frameTree"], frame) {
-            return Err(interrupted());
-        }
-        Ok(json!(true))
-    }
-}
 
-fn frame_url(frame: &Value) -> Option<String> {
-    let mut url = frame["url"].as_str()?.to_owned();
-    if let Some(hash) = frame["urlFragment"].as_str() {
-        url.push_str(hash);
+    fn main_frame(&mut self, page: &Page) -> Result<Frame, Value> {
+        self.frames(page)?
+            .into_iter()
+            .next()
+            .ok_or_else(interrupted)
     }
-    Some(url)
-}
-fn frame_info(session: &str, frame: &Value, parents: &[String]) -> Result<Frame, Value> {
-    Ok(Frame {
-        session: session.to_owned(),
-        id: frame["id"].as_str().ok_or_else(interrupted)?.to_owned(),
-        url: frame_url(frame).ok_or_else(interrupted)?,
-        loader: frame["loaderId"]
-            .as_str()
-            .ok_or_else(interrupted)?
-            .to_owned(),
-        ancestors: parents.to_vec(),
-    })
-}
-fn add_tree(
-    frames: &mut Vec<Frame>,
-    session: &str,
-    tree: &Value,
-    parents: &[String],
-) -> Result<(), Value> {
-    let frame = frame_info(session, &tree["frame"], parents)?;
-    if frames.iter().any(|f| f.id == frame.id) {
-        return Ok(());
-    }
-    let mut ancestors = parents.to_vec();
-    ancestors.insert(0, frame.url.clone());
-    frames.push(frame);
-    if let Some(children) = tree["childFrames"].as_array() {
-        for child in children {
-            add_tree(frames, session, child, &ancestors)?;
-        }
-    }
-    Ok(())
-}
-fn same_document(tree: &Value, frame: &Frame) -> bool {
-    let f = &tree["frame"];
-    (f["id"] == frame.id
-        && f["loaderId"] == frame.loader
-        && frame_url(f).as_ref() == Some(&frame.url))
-        || tree["childFrames"]
-            .as_array()
-            .is_some_and(|children| children.iter().any(|c| same_document(c, frame)))
 }
 
 impl Drop for Browser {

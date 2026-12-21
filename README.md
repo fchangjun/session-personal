@@ -10,15 +10,17 @@
 
 **最后一步，你亲自在 ChatGPT 官网确认付款。**
 
-### [↓ 下载 Session 1.2.0 · Mac 公开预览版 · Apple 芯片](https://github.com/fchangjun/session-personal/releases/download/v1.2.0/Session-1.2.0-macOS-arm64.dmg)
+### [↓ 下载 Session 1.3.0 · Mac 公开预览版 · Apple 芯片](https://github.com/fchangjun/session-personal/releases/download/v1.3.0/Session-1.3.0-macOS-arm64.dmg)
 
-[安装指南](docs/install.md)　·　[版本说明与校验值](https://github.com/fchangjun/session-personal/releases/tag/v1.2.0)　·　[已发布版本](https://github.com/fchangjun/session-personal/releases)　·　[更新记录](CHANGELOG.md)　·　[从源码运行](docs/development.md)
+[安装指南](docs/install.md)　·　[版本说明与校验值](https://github.com/fchangjun/session-personal/releases/tag/v1.3.0)　·　[已发布版本](https://github.com/fchangjun/session-personal/releases)　·　[更新记录](CHANGELOG.md)　·　[从源码运行](docs/development.md)
 
-Apple 芯片 Mac　·　macOS 14 及以上　·　需安装 Google Chrome　·　[仅限非商业使用](LICENSE)
+Apple 芯片 Mac　·　macOS 14 及以上　·　首次使用可按需安装 Camoufox　·　[仅限非商业使用](LICENSE)
 
 预览版使用临时签名，未经 Apple 公证，未通过本机 Gatekeeper 分发检查，macOS 可能阻止打开。[查看签名与校验说明](docs/install.md)
 
 </div>
+
+**首次使用时，先在「选择环境」检查内核。** 已安装匹配版本的 Camoufox 可以直接使用。若显示「Camoufox 未就绪」，点击「安装内核」并确认。下载约 1.3 GB，安装时需要 4.5 GB 可用空间。[内核安装与使用](docs/install.md#安装-camoufox)
 
 ## 同一档 Pro，两个参考价差了约 ¥390
 
@@ -30,11 +32,11 @@ Apple 芯片 Mac　·　macOS 14 及以上　·　需安装 Google Chrome　·�
 
 ## 最怕付完款，才发现订到了另一个号
 
-浏览器里登着工作邮箱，想升级的却是私人号。Session 会为这次订阅单独开一个 Chrome 窗口，不用先退出日常浏览器。
+浏览器里登着工作邮箱，想升级的却是私人号。Session 会为这次订阅单独开一个浏览器窗口，不用先退出日常浏览器。
 
 - **核对账号。** 登录后显示官网核实的邮箱。凭证中带的邮箱与官网不符时，流程会停下。预填前还会再核对一次。
 - **选好套餐。** Session 帮你打开对应的官网结账流程。需要人机验证时，在原窗口完成后点「重新检查登录」。
-- **付款自己来。** 可以让 Session 预填资料，也可以点「在官网手动填写」，只在官网输入卡号。条款、银行验证和最终付款都由你确认。
+- **付款自己来。** 可以让 Session 预填资料，也可以点「在官网手动填写」。两种方式都会先切到官网「银行卡」的新卡表单，不修改官网保存的旧卡。条款、银行验证和最终付款都由你确认。
 
 ## 上次这个账号，用的是哪张卡？
 
@@ -49,9 +51,9 @@ Apple 芯片 Mac　·　macOS 14 及以上　·　需安装 Google Chrome　·�
 ## 第一次使用
 
 1. **选择环境。** 按[安装说明](docs/install.md)打开应用，默认使用「本机环境」。需要使用代理时选择「代理环境」，填写并测试获授权的节点。无需先指定国家或地区。
-2. **验证本人账号。** 点击「获取 Token」，确认浏览器中登录的账号。只在自己信任的设备上把本人的会话凭证粘贴到应用。输入框明文显示，操作前请关闭录屏和共享。
-3. **填写本人资料。** 在「付款资料 → 参考地址」中可按州、城市查看公开场所的地址格式。选中后直接编辑，按发卡行登记信息修改。没有示例的地方可以手填。
-4. **去官网核对。** 付款前看清邮箱、币种、总价和续费条款。完成后结束会话，关闭本次独立窗口。
+2. **验证本人账号。** 在可信设备上粘贴自己的 `sessionToken` 或包含它的完整会话 JSON，点击「验证并打开 Camoufox」。官网要求额外验证时，请在独立窗口完成。凭证明文显示，提交后输入框会清空。请先关闭录屏和共享。
+3. **选择套餐。** 核对官网邮箱和当前套餐，选择要订阅的个人套餐。
+4. **填写付款资料。** 选择手动填写或预填本人的卡片和账单地址。请按发卡行登记信息填写，使用参考地址时务必改成本人资料。付款前在官网核对邮箱、套餐、币种、总价和续费条款。完成后结束会话。
 
 > [!IMPORTANT]
 > 会话凭证可以用来访问账号，切勿发给他人。勾选保存后，节点密码、完整卡号、有效期和账单信息会按所选项目以明文写入本地 JSON。安全码每次重填。原来只存在钥匙串中的资料需要重新输入。[资料路径与清理方式](SECURITY.md)
@@ -62,6 +64,6 @@ Apple 芯片 Mac　·　macOS 14 及以上　·　需安装 Google Chrome　·�
 
 ## 给想读源码的人
 
-Rust 负责桌面宿主、网络、会话、预填和打包。系统 WebKit 显示内置界面，Rust 通过专用进程管道驱动本机 Chrome。[开发与测试](docs/development.md) · [发布流程](docs/releasing.md) · [贡献指南](CONTRIBUTING.md) · [第三方声明](THIRD_PARTY_NOTICES.md)
+Rust 负责桌面宿主、网络、会话、预填和打包。系统 WebKit 显示内置界面，Rust 通过专用进程管道驱动 Camoufox。[开发与测试](docs/development.md) · [发布流程](docs/releasing.md) · [贡献指南](CONTRIBUTING.md) · [第三方声明](THIRD_PARTY_NOTICES.md)
 
 Session 由社区独立开发，与 OpenAI 及网络服务商无隶属关系。源码及应用按 [PolyForm Noncommercial 1.0.0](LICENSE) 提供，欢迎非商业学习、修改与分享。商业使用需另行获得授权。

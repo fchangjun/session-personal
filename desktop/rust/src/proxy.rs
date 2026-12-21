@@ -1,5 +1,5 @@
 //! Per-session HTTP CONNECT bridge. Only a random loopback address is handed
-//! to Chrome. The credentials stay in this process and the chosen upstream is
+//! to Camoufox. The credentials stay in this process and the chosen upstream is
 //! mandatory for every connection.
 mod config;
 mod system;
@@ -108,7 +108,7 @@ async fn serve_one(socket: TcpStream, upstream: Arc<Upstream>, failure: LastFail
             }
         }
         Err(e) => {
-            // Chrome also connects to background origins while testing. A
+            // Camoufox also connects to background origins while testing. A
             // rejection of those requests says nothing about the trace.
             if matches!(host, "www.cloudflare.com" | "chatgpt.com") {
                 *failure.lock().unwrap() = Some(e);
@@ -192,7 +192,7 @@ pub fn start(node: &Node, cancel: Arc<AtomicBool>) -> Result<Bridge> {
             }
         });
         // All tunnels are owned by this runtime. Outstanding resolver calls
-        // must not block closing Chrome or cancelling a pending test.
+        // must not block closing Camoufox or cancelling a pending test.
         runtime.shutdown_background();
     }).map_err(|_|unavailable())?;
     let (url, route) = receiver.recv().map_err(|_| {

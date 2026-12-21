@@ -19,6 +19,6 @@
 ## 软件
 
 - [Rust](https://www.rust-lang.org/) 依赖由 `desktop/rust/Cargo.lock` 锁定，包括 [Tao](https://github.com/tauri-apps/tao)、[Wry](https://github.com/tauri-apps/wry)、[Muda](https://github.com/tauri-apps/muda)、[Tokio](https://tokio.rs/) 和 [rustls](https://rustls.dev/)。应用内的 `Contents/Resources/Rust-Notices.txt` 汇总了对应平台的依赖版本、许可文本及原始源码下载地址，包括未经修改的 MPL-2.0 组件。Rust 工具链提供标准库声明时一并附上 `Rust-Standard-Library.html`。
-- WebKit 随 macOS 提供。Google Chrome 由用户另行安装。本项目未分发 Chrome。
+- WebKit 随 macOS 提供。[Camoufox](https://github.com/daijro/camoufox) 由用户另行安装，未打入应用包。确认安装时会直接下载[上游 macOS arm64 发行文件](https://github.com/daijro/camoufox/releases/tag/v156.0.1-beta.36)，其许可和源码见上游项目。
 
 重新分发时请保留本文件、项目许可和随应用附带的第三方许可。更换工具链或依赖后，请按实际构建版本复核各项声明。

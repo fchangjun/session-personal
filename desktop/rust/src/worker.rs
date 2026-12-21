@@ -1,5 +1,5 @@
 //! The flow owns a single session. Only a long-running action borrows it on
-//! another thread. Polling and cancellation stay responsive while Chrome loads.
+//! another thread. Polling and cancellation stay responsive during startup.
 use crate::{
     browser::{self, Browser},
     cards, checkout,
@@ -10,7 +10,7 @@ use crate::{
 use serde_json::{json, Value};
 use std::{
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU8, Ordering},
         Arc,
     },
     thread::{self, JoinHandle},
@@ -207,15 +207,15 @@ impl Session {
         self.login(Some(token), cancel)
     }
     fn login(&mut self, token: Option<String>, cancel: Cancel) -> Reply {
-        let chrome = self.browser.as_mut().ok_or_else(closed)?;
+        let browser = self.browser.as_mut().ok_or_else(closed)?;
         let deadline = Instant::now() + Duration::from_secs(8);
         let mut token = token;
         let mut delays = [650, 1450, 2600].into_iter();
         loop {
             check_cancel(&cancel)?;
             let result = match token.take() {
-                Some(t) => chrome.login(&t),
-                None => chrome.verify(),
+                Some(t) => browser.login(&t),
+                None => browser.verify(),
             };
             let result = match result {
                 Err(e) if e["code"] == "VERIFICATION_FAILED" => json!({"kind":"navigating"}),
@@ -287,7 +287,7 @@ impl Session {
                 Err(e)
             }
             other => Ok(
-                json!({"status":"checkout_attention","active":true,"error":other.err().unwrap_or_else(||issue("CHECKOUT_ATTENTION","请在官网核对订单。"))}),
+                json!({"status":"checkout_attention","active":true,"manual":form.is_none(),"error":other.err().unwrap_or_else(||issue("CHECKOUT_ATTENTION","请在官网核对订单。"))}),
             ),
         }
     }
@@ -296,6 +296,7 @@ impl Session {
 #[derive(Default)]
 pub struct Service {
     session: Session,
+    installation: Option<Arc<AtomicU8>>,
     task: Option<JoinHandle<(Session, Reply)>>,
     cancel: Cancel,
     state: Value,
@@ -323,6 +324,7 @@ impl Service {
             }
         }
         self.session.stop();
+        self.installation = None;
         if reset || self.state["status"] == "testing" {
             self.session.network = None
         }
@@ -332,6 +334,7 @@ impl Service {
     fn poll(&mut self) -> Reply {
         if self.task.as_ref().is_some_and(|t| t.is_finished()) {
             let joined = self.task.take().unwrap().join();
+            self.installation = None;
             let reply = match joined {
                 Ok((session, r)) => {
                     self.session = session;
@@ -343,7 +346,9 @@ impl Service {
                 Ok(v) => v,
                 Err(e) => {
                     let testing = self.state["status"] == "testing";
-                    let status = if testing {
+                    let status = if self.state["status"] == "installing" {
+                        "install_error"
+                    } else if testing {
                         "network_error"
                     } else if e["code"] == "ACCOUNT_CHANGED" {
                         "account_changed"
@@ -357,7 +362,9 @@ impl Service {
                             || matches!(
                                 code,
                                 "SYSTEM_PROXY_UNAVAILABLE"
-                                    | "CHROME_MISSING"
+                                    | "CAMOUFOX_MISSING"
+                                    | "CAMOUFOX_INCOMPLETE"
+                                    | "CAMOUFOX_START_FAILED"
                                     | "DNS_FAILED"
                                     | "PROTOCOL_UNKNOWN"
                             ),
@@ -365,6 +372,10 @@ impl Service {
                     json!({"status":status,"error":e,"tested":self.session.network.is_some(),"active":false})
                 }
             };
+        }
+        if let Some(progress) = &self.installation {
+            self.state["message"] =
+                json!(browser::install_progress(progress.load(Ordering::Acquire)));
         }
         if self.session.browser.as_mut().is_some_and(|b| !b.alive()) {
             self.stop(false)
@@ -380,7 +391,7 @@ impl Drop for Service {
 impl Worker for Service {
     fn ask(&mut self, op: &str, data: Value) -> Reply {
         match op {
-            "boot" => return Ok(json!({"installed":browser::installed()})),
+            "boot" => return Ok(browser::availability()),
             "poll" => return self.poll(),
             "resetNetwork" | "stop" => {
                 self.stop(op == "resetNetwork");
@@ -393,6 +404,15 @@ impl Worker for Service {
         }
         let s = &mut self.session;
         match op {
+            "installCamoufox"
+                if s.browser.is_none() && s.network.is_none() && data == json!({}) =>
+            {
+                let progress = Arc::new(AtomicU8::new(0));
+                self.installation = Some(progress.clone());
+                self.run("installing", move |_, cancel| {
+                    browser::install_camoufox(&cancel, &progress)
+                })
+            }
             "parse" => proxy::parse(
                 data["raw"].as_str().unwrap_or(""),
                 data["protocol"].as_str().unwrap_or("auto"),
@@ -402,12 +422,7 @@ impl Worker for Service {
                     return Err(busy());
                 }
                 s.network = None;
-                if !browser::installed() {
-                    return Err(issue(
-                        "CHROME_MISSING",
-                        "未找到 Google Chrome，请安装到“应用程序”后重新检测。",
-                    ));
-                }
+                browser::require_installed()?;
                 if op == "useLocalNetwork" && data == json!({}) {
                     s.network = Some(Network::Local);
                     self.state = json!({"status":"network_ok","mode":"local"});
@@ -557,11 +572,9 @@ mod tests {
         assert!(service.ask("login", json!({"token":"ignored"})).is_err());
     }
     #[test]
-    fn local_mode_never_receives_node_data() {
+    #[ignore = "requires the pinned Camoufox macOS arm64 build"]
+    fn offline_camoufox_local_mode_never_receives_node_data() {
         let mut service = Service::default();
-        if !browser::installed() {
-            return;
-        }
         assert!(service
             .ask("useLocalNetwork", json!({"config":{}}))
             .is_err());
@@ -583,10 +596,8 @@ mod tests {
         assert!(service.task.is_none());
     }
     #[test]
-    fn offline_account_change_stops_before_checkout() {
-        if !browser::installed() {
-            return;
-        }
+    #[ignore = "requires the pinned Camoufox macOS arm64 build"]
+    fn offline_camoufox_account_change_stops_before_checkout() {
         let mut service = Service::default();
         service.ask("useLocalNetwork", json!({})).unwrap();
         let mut b = Browser::launch(None, 1280, 800, true, service.cancel.clone()).unwrap();
