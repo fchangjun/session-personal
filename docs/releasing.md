@@ -36,4 +36,8 @@ SESSION_TEST_CAMOUFOX_ROOT="$check_root/official" \
 
 仅在确认有权使用证书及向 Apple 送审时使用 `./build.command --release`。该命令要求明确设置 SESSION_DEVELOPER_ID 和 SESSION_NOTARY_PROFILE，调用系统签名工具和 Apple 公证服务，检查票据及分发状态。正式版的签名身份和公证配置仅供构建机使用，应用不使用它们保存个人资料。
 
-将版本、摘要、签名与测试范围写入发布说明。源码中不要包含工具链、会话、代理、卡片、导出文件、安装包或签名材料。构建命令不会创建 Git 标签、发布 GitHub Release 或通知用户。
+## GitHub Release
+
+发布标题只写 `Session <版本号>`。例如，标签 `v1.3.2` 对应的标题是 `Session 1.3.2`。功能变更、适用芯片、下载链接、校验值、签名和测试范围都写在更新说明正文中。
+
+源码中不要包含工具链、会话、代理、卡片、导出文件、安装包或签名材料。构建命令不会创建 Git 标签、发布 GitHub Release 或通知用户。
