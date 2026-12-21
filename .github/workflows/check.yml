@@ -13,10 +13,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Check Rust and run offline Chrome tests
+      - name: Check Rust and run offline desktop tests
         run: |
           rustup default stable
-          test -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
           cargo fmt --manifest-path desktop/rust/Cargo.toml -- --check
           cargo fmt --manifest-path scripts/package/Cargo.toml -- --check
           ./启动预览.command --test
