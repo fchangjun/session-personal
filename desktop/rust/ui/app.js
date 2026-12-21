@@ -429,7 +429,7 @@ click('nodePaste', async () => {
 click('getNode', async () => {
   if (S.busy || S.step !== 1 || S.networkMode === 'local') return;
   await ask('openNodeProvider');
-  toast('已在默认浏览器打开 NovProxy 官网。');
+  toast('已通过邀请链接打开 NovProxy 官网。');
 });
 click('getToken', async () => {
   await ask('openSessionPage');

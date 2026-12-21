@@ -10,11 +10,11 @@
 
 **最后一步，你亲自在 ChatGPT 官网确认付款。**
 
-### 下载 Session 1.3.1 · Mac 公开预览版
+### 下载 Session 1.3.2 · Mac 公开预览版
 
-**[↓ Apple 芯片版（arm64）](https://github.com/fchangjun/session-personal/releases/download/v1.3.1/Session-1.3.1-macOS-arm64.dmg)　·　[↓ Intel 版（x86_64）](https://github.com/fchangjun/session-personal/releases/download/v1.3.1/Session-1.3.1-macOS-x86_64.dmg)**
+**[↓ Apple 芯片版（arm64）](https://github.com/fchangjun/session-personal/releases/download/v1.3.2/Session-1.3.2-macOS-arm64.dmg)　·　[↓ Intel 版（x86_64）](https://github.com/fchangjun/session-personal/releases/download/v1.3.2/Session-1.3.2-macOS-x86_64.dmg)**
 
-[安装指南](docs/install.md)　·　**[低价订阅焚决](docs/ph-subscription-guide/)**　·　[版本说明与校验值](https://github.com/fchangjun/session-personal/releases/tag/v1.3.1)　·　[已发布版本](https://github.com/fchangjun/session-personal/releases)　·　[更新记录](CHANGELOG.md)　·　[从源码运行](docs/development.md)
+[安装指南](docs/install.md)　·　**[低价订阅焚决](docs/ph-subscription-guide/)**　·　[版本说明与校验值](https://github.com/fchangjun/session-personal/releases/tag/v1.3.2)　·　[已发布版本](https://github.com/fchangjun/session-personal/releases)　·　[更新记录](CHANGELOG.md)　·　[从源码运行](docs/development.md)
 
 macOS 14 及以上　·　在「苹果菜单 → 关于本机」查看芯片或处理器　·　[仅限非商业使用](LICENSE)
 

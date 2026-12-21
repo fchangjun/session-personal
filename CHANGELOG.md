@@ -2,9 +2,15 @@
 
 安装包和对应的源代码入口见 [GitHub Releases](https://github.com/fchangjun/session-personal/releases)。每次更新请先阅读该版本的系统要求和签名说明。
 
+## 1.3.2 · 公开预览 · 2026 年 12 月 21 日
+
+[下载 Apple 芯片版或 Intel 版](https://github.com/fchangjun/session-personal/releases/tag/v1.3.2)　·　[安装与升级说明](docs/install.md)
+
+- 「代理环境」里的「访问 NovProxy 官网」现在使用与[教程](docs/ph-subscription-guide/)相同的邀请链接，按钮旁标明「邀请链接」。点击后由默认浏览器打开，应用不会附加节点资料或账号凭证。
+
 ## 1.3.1 · 公开预览 · 2026 年 12 月 21 日
 
-[下载 Apple 芯片版或 Intel 版](https://github.com/fchangjun/session-personal/releases/tag/v1.3.1)　·　[安装与升级说明](docs/install.md)
+[下载 Apple 芯片版或 Intel 版](https://github.com/fchangjun/session-personal/releases/tag/v1.3.1)　·　[安装与升级说明](https://github.com/fchangjun/session-personal/blob/v1.3.1/docs/install.md)
 
 - 新增 Intel Mac 原生安装包，保留 Apple 芯片版。两版均适用于 macOS 14 及以上，在「设置」可查看当前版本和架构。
 - 按应用架构安装对应的 Camoufox。两版分别校验压缩包和核心文件，保留已安装的匹配内核。

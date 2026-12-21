@@ -23,9 +23,9 @@ fn verified() -> Value {
     issue("NOT_VERIFIED", "请先完成账号验证。")
 }
 
-// Only native constants can reach the default browser. No node, credentials,
-// user-specified URL or referrer is passed to the destination.
-const NODE_PROVIDER_PAGE: &str = "https://www.novproxy.com/";
+// Only fixed URLs can reach the default browser. The public invite is the
+// same as in the guide. Never append user data or proxy credentials.
+const NODE_PROVIDER_PAGE: &str = "https://m.novproxy.com/add/invite/quw91xw4k";
 const SESSION_PAGE: &str = "https://chatgpt.com/api/auth/session";
 const RELEASES_PAGE: &str = "https://github.com/fchangjun/session-personal/releases";
 
@@ -714,12 +714,17 @@ mod tests {
         assert!(f.worker.commands.is_empty());
     }
     #[test]
-    fn node_provider_url_is_fixed_and_needs_no_node_or_clipboard_data() {
+    fn node_provider_invite_is_fixed_and_needs_no_node_or_clipboard_data() {
         let mut f = Flow::new(Fake::default(), Memory);
-        assert_eq!(NODE_PROVIDER_PAGE, "https://www.novproxy.com/");
+        assert_eq!(
+            NODE_PROVIDER_PAGE,
+            "https://m.novproxy.com/add/invite/quw91xw4k"
+        );
+        assert!(open_external("https://www.novproxy.com/").is_err());
         assert_eq!(f.execute("openNodeProvider", json!({})).unwrap(), true);
         for data in [
             node(),
+            json!({"code":"other"}),
             json!({"url":"https://example.test"}),
             json!({"token":"fixture"}),
         ] {

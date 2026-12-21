@@ -1,11 +1,11 @@
 # 在 Mac 上安装 Session
 
-[Session 1.3.1 公开预览版](https://github.com/fchangjun/session-personal/releases/tag/v1.3.1)（构建 5）适用于 **macOS 14 或更新版**。打开左上角苹果菜单，选择「关于本机」，根据「芯片」或「处理器」一栏下载。
+[Session 1.3.2 公开预览版](https://github.com/fchangjun/session-personal/releases/tag/v1.3.2)（构建 6）适用于 **macOS 14 或更新版**。打开左上角苹果菜单，选择「关于本机」，根据「芯片」或「处理器」一栏下载。
 
 | 「关于本机」显示 | 安装包 | 大小 | SHA-256 |
 | --- | --- | ---: | --- |
-| Apple M 系列 | [下载 Apple 芯片版（arm64）](https://github.com/fchangjun/session-personal/releases/download/v1.3.1/Session-1.3.1-macOS-arm64.dmg) | 4.93 MB | [下载校验文件](https://github.com/fchangjun/session-personal/releases/download/v1.3.1/Session-1.3.1-macOS-arm64.dmg.sha256) |
-| Intel 处理器 | [下载 Intel 版（x86_64）](https://github.com/fchangjun/session-personal/releases/download/v1.3.1/Session-1.3.1-macOS-x86_64.dmg) | 4.80 MB | [下载校验文件](https://github.com/fchangjun/session-personal/releases/download/v1.3.1/Session-1.3.1-macOS-x86_64.dmg.sha256) |
+| Apple M 系列 | [下载 Apple 芯片版（arm64）](https://github.com/fchangjun/session-personal/releases/download/v1.3.2/Session-1.3.2-macOS-arm64.dmg) | 4.93 MB | [下载校验文件](https://github.com/fchangjun/session-personal/releases/download/v1.3.2/Session-1.3.2-macOS-arm64.dmg.sha256) |
+| Intel 处理器 | [下载 Intel 版（x86_64）](https://github.com/fchangjun/session-personal/releases/download/v1.3.2/Session-1.3.2-macOS-x86_64.dmg) | 4.80 MB | [下载校验文件](https://github.com/fchangjun/session-personal/releases/download/v1.3.2/Session-1.3.2-macOS-x86_64.dmg.sha256) |
 
 Camoufox 由应用按需下载。无需预装其他浏览器或开发工具。
 
@@ -20,17 +20,17 @@ Camoufox 由应用按需下载。无需预装其他浏览器或开发工具。
 
 ```sh
 # Apple 芯片版
-shasum -a 256 -c Session-1.3.1-macOS-arm64.dmg.sha256
+shasum -a 256 -c Session-1.3.2-macOS-arm64.dmg.sha256
 
 # Intel 版
-shasum -a 256 -c Session-1.3.1-macOS-x86_64.dmg.sha256
+shasum -a 256 -c Session-1.3.2-macOS-x86_64.dmg.sha256
 ```
 
 <details>
 <summary>手动核对两份 DMG 的 SHA-256</summary>
 
-- Apple 芯片版（arm64） `696c90e87685dc67d2f3e8e2209e77d5632d77c9ecc33c8890c658495b1fce0f`
-- Intel 版（x86_64） `6765bbb8838c79ec2644dba6ac042ddd3bffbf0ce9ca8bb913ccb354ec39e414`
+- Apple 芯片版（arm64） `a22c6ffab081a7a99647b2432f3518dcde7c1b72e2919766082be50c6c904778`
+- Intel 版（x86_64） `1184551b8834bfde46d9ae37c5cc9f2ae111488e629a9fe8486c0e9355664c68`
 
 </details>
 
@@ -53,6 +53,8 @@ shasum -a 256 -c Session-1.3.1-macOS-x86_64.dmg.sha256
 </details>
 
 ## 核对账号与填写付款资料
+
+选用「代理环境」时，可点击「访问 NovProxy 官网」。默认浏览器会打开带作者邀请码的[第三方链接](https://m.novproxy.com/add/invite/quw91xw4k)。已有获授权的节点可以直接填写，无需注册 NovProxy。
 
 1. 选择「本机环境」，或选择「代理环境」并测试获授权的节点。第二步在可信设备上粘贴本人的 `sessionToken` 或包含它的完整会话 JSON，点击「验证并打开 Camoufox」。凭证可用于访问账号，请勿分享。官网要求验证时，请在独立窗口完成，再回到应用重新检查。
 2. 核对邮箱并选择个人套餐。可选择「在官网手动填写」或使用预填。两种方式都会先切到官网「银行卡」的新卡表单。若无法确认新卡号可输入，应用会暂停并提示核对，不更新官网保存的旧卡。
