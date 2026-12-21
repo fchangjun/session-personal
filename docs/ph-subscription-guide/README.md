@@ -69,9 +69,9 @@
   </thead>
   <tbody>
     <tr>
-      <td align="center"><a href="images/02.png"><img src="images/02.png" alt="MPChat 资产页的充值入口" width="248"></a></td>
-      <td align="center"><a href="images/03.png"><img src="images/03.png" alt="充值方式和可用网络" width="248"></a></td>
-      <td align="center"><a href="images/04.png"><img src="images/04.png" alt="充值地址所在页面，请勿向截图转账" width="248"></a></td>
+      <td align="center" valign="top"><a href="images/02.png"><img src="images/02.png" alt="MPChat 资产页的充值入口" width="248"></a></td>
+      <td align="center" valign="top"><a href="images/03.png"><img src="images/03.png" alt="充值方式和可用网络" width="248"></a></td>
+      <td align="center" valign="top"><a href="images/04.png"><img src="images/04.png" alt="充值地址所在页面，请勿向截图转账" width="248"></a></td>
     </tr>
   </tbody>
 </table>
@@ -90,9 +90,9 @@
   </thead>
   <tbody>
     <tr>
-      <td align="center"><a href="images/05.png"><img src="images/05.png" alt="资产页右上角的开卡入口" width="248"></a></td>
-      <td align="center"><a href="images/06.png"><img src="images/06.png" alt="虚拟卡申请页面与开卡费用" width="248"></a></td>
-      <td align="center"><a href="images/07.png"><img src="images/07.png" alt="卡片信息和交易记录" width="248"></a></td>
+      <td align="center" valign="top"><a href="images/05.png"><img src="images/05.png" alt="资产页右上角的开卡入口" width="248"></a></td>
+      <td align="center" valign="top"><a href="images/06.png"><img src="images/06.png" alt="虚拟卡申请页面与开卡费用" width="248"></a></td>
+      <td align="center" valign="top"><a href="images/07.png"><img src="images/07.png" alt="卡片信息和交易记录" width="248"></a></td>
     </tr>
   </tbody>
 </table>
@@ -110,14 +110,14 @@
 <table align="center">
   <thead>
     <tr>
-      <th align="center">C2C 入口</th>
-      <th align="center">币种与付款方式</th>
+      <th align="center" width="50%">C2C 入口</th>
+      <th align="center" width="50%">币种与付款方式</th>
     </tr>
   </thead>
   <tbody>
     <tr>
-      <td align="center"><a href="images/08.png"><img src="images/08.png" alt="欧易首页的 C2C 入口" width="286"></a></td>
-      <td align="center"><a href="images/09.png"><img src="images/09.png" alt="币种与支付方式选项" width="286"></a></td>
+      <td align="center" valign="top"><a href="images/08.png"><img src="images/08.png" alt="欧易首页的 C2C 入口" width="286"></a></td>
+      <td align="center" valign="top"><a href="images/09.png"><img src="images/09.png" alt="币种与支付方式选项" width="286"></a></td>
     </tr>
   </tbody>
 </table>
@@ -125,14 +125,14 @@
 <table align="center">
   <thead>
     <tr>
-      <th align="center">数量与金额</th>
-      <th align="center">订单详情</th>
+      <th align="center" width="50%">数量与金额</th>
+      <th align="center" width="50%">订单详情</th>
     </tr>
   </thead>
   <tbody>
     <tr>
-      <td align="center"><a href="images/10.png"><img src="images/10.png" alt="订单数量和应付金额" width="286"></a></td>
-      <td align="center"><a href="images/11.png"><img src="images/11.png" alt="订单详情页" width="286"></a></td>
+      <td align="center" valign="top"><a href="images/10.png"><img src="images/10.png" alt="订单数量和应付金额" width="286"></a></td>
+      <td align="center" valign="top"><a href="images/11.png"><img src="images/11.png" alt="订单详情页" width="286"></a></td>
     </tr>
   </tbody>
 </table>
@@ -153,9 +153,9 @@
   </thead>
   <tbody>
     <tr>
-      <td align="center"><a href="images/12.png"><img src="images/12.png" alt="资产页的提币入口" width="248"></a></td>
-      <td align="center"><a href="images/13.png"><img src="images/13.png" alt="提取数字货币菜单" width="248"></a></td>
-      <td align="center"><a href="images/14.png"><img src="images/14.png" alt="资产选择页" width="248"></a></td>
+      <td align="center" valign="top"><a href="images/12.png"><img src="images/12.png" alt="资产页的提币入口" width="248"></a></td>
+      <td align="center" valign="top"><a href="images/13.png"><img src="images/13.png" alt="提取数字货币菜单" width="248"></a></td>
+      <td align="center" valign="top"><a href="images/14.png"><img src="images/14.png" alt="资产选择页" width="248"></a></td>
     </tr>
   </tbody>
 </table>
@@ -170,9 +170,9 @@
   </thead>
   <tbody>
     <tr>
-      <td align="center"><a href="images/15.png"><img src="images/15.png" alt="收款人类型" width="248"></a></td>
-      <td align="center"><a href="images/16.png"><img src="images/16.png" alt="可用网络与网络费用" width="248"></a></td>
-      <td align="center"><a href="images/17.png"><img src="images/17.png" alt="数量确认页面" width="248"></a></td>
+      <td align="center" valign="top"><a href="images/15.png"><img src="images/15.png" alt="收款人类型" width="248"></a></td>
+      <td align="center" valign="top"><a href="images/16.png"><img src="images/16.png" alt="可用网络与网络费用" width="248"></a></td>
+      <td align="center" valign="top"><a href="images/17.png"><img src="images/17.png" alt="数量确认页面" width="248"></a></td>
     </tr>
   </tbody>
 </table>
