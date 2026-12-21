@@ -7,7 +7,15 @@ permissions:
 
 jobs:
   macos:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            cpu: arm64
+          - runner: macos-15-intel
+            cpu: x86_64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -20,3 +28,13 @@ jobs:
           cargo fmt --manifest-path scripts/package/Cargo.toml -- --check
           ./启动预览.command --test
           cargo test --locked --release --manifest-path scripts/package/Cargo.toml
+      - name: Verify native architecture and fresh startup
+        env:
+          EXPECTED_CPU: ${{ matrix.cpu }}
+        run: |
+          test "$(uname -m)" = "$EXPECTED_CPU"
+          cargo build --locked --release --manifest-path desktop/rust/Cargo.toml
+          app="$PWD/desktop/rust/target/release/session-personal"
+          test "$(lipo -archs "$app")" = "$EXPECTED_CPU"
+          mkdir -p "$RUNNER_TEMP/session-home"
+          HOME="$RUNNER_TEMP/session-home" "$app" --check-install
