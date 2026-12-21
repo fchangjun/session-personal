@@ -1,4 +1,4 @@
-//! Pinned macOS arm64 build used by the original launcher. Keep the driver and
+//! Pinned macOS builds for Apple silicon and Intel. Keep the driver and
 //! build paired. Never resolve an arbitrary binary from PATH or the WebView.
 use super::*;
 use std::{
@@ -9,9 +9,38 @@ use std::{
 };
 
 pub(super) const VERSION: &str = "156.0.1-beta.36";
-pub(super) const ARCHIVE_SHA256: &str =
-    "0ad5663e40f4a2a836e28747256b79f39a5105905f1b244139a7a391f85fda32";
-pub(super) const DIRECTORY: &str = "156.0.1-beta.36-0ad5663e";
+
+// Select all metadata together at compile time. A translated Intel app also
+// uses the Intel browser. Never probe the host CPU to override this pairing.
+pub(super) struct Distribution {
+    pub arch: &'static str,
+    pub url: &'static str,
+    pub bytes: u64,
+    pub sha256: &'static str,
+    pub directory: &'static str,
+    manifest: &'static str,
+}
+
+#[cfg(target_arch = "aarch64")]
+pub(super) const PIN: Distribution = Distribution {
+    arch: "arm64",
+    url: "https://github.com/daijro/camoucat/releases/download/v156.0.1-beta.36/camoufox-156.0.1-beta.36-mac.arm64.zip",
+    bytes: 1_289_762_241,
+    sha256: "0ad5663e40f4a2a836e28747256b79f39a5105905f1b244139a7a391f85fda32",
+    directory: "156.0.1-beta.36-0ad5663e",
+    manifest: include_str!("camoufox-mac-arm64.manifest"),
+};
+
+#[cfg(target_arch = "x86_64")]
+pub(super) const PIN: Distribution = Distribution {
+    arch: "x86_64",
+    url: "https://github.com/daijro/camoucat/releases/download/v156.0.1-beta.36/camoufox-156.0.1-beta.36-mac.x86_64.zip",
+    bytes: 1_297_187_860,
+    sha256: "abe133d2b1c7a8afe5a6af5f44adfd3169b16d4cc2268e99a81a41a6853f5782",
+    directory: "156.0.1-beta.36-abe133d2",
+    manifest: include_str!("camoufox-mac-x86_64.manifest"),
+};
+
 const CONTENTS: &str = "Camoufox.app/Contents";
 
 pub(super) fn root() -> Option<PathBuf> {
@@ -41,7 +70,7 @@ pub(super) fn executable_in(base: &Path) -> Option<PathBuf> {
         return None;
     }
     let v: Value = serde_json::from_slice(&fs::read(&file).ok()?).ok()?;
-    if v["version"] != "156.0.1" || v["build"] != "beta.36" || v["sha256"] != ARCHIVE_SHA256 {
+    if v["version"] != "156.0.1" || v["build"] != "beta.36" || v["sha256"] != PIN.sha256 {
         return None;
     }
     let contents = base.join(CONTENTS);
@@ -87,7 +116,7 @@ pub(super) fn executable_in(base: &Path) -> Option<PathBuf> {
 
 pub(super) fn find(root: &Path) -> Result<PathBuf, Value> {
     let mut incomplete = false;
-    for dir in [DIRECTORY, VERSION] {
+    for dir in [PIN.directory, VERSION] {
         let path = root.join(dir);
         if let Some(exe) = executable_in(&path) {
             return Ok(exe);
@@ -120,7 +149,10 @@ pub(super) fn verify_runtime(exe: &Path, cancel: &AtomicBool) -> Result<(), Valu
         )
     };
     let contents = exe.parent().and_then(Path::parent).ok_or_else(damaged)?;
-    for line in include_str!("camoufox-mac-arm64.manifest").lines() {
+    if PIN.manifest.is_empty() {
+        return Err(damaged());
+    }
+    for line in PIN.manifest.lines() {
         let mut fields = line.splitn(3, ' ');
         let hash = fields.next().ok_or_else(damaged)?;
         let bytes = fields
@@ -234,6 +266,46 @@ pub(super) fn command(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn distribution_binds_the_native_asset_cache_and_file_manifest() {
+        let (expected, expected_bytes) = if cfg!(target_arch = "x86_64") {
+            ("x86_64", 1_297_187_860)
+        } else {
+            ("arm64", 1_289_762_241)
+        };
+        assert_eq!(PIN.arch, expected);
+        assert!(PIN.url.ends_with(&format!(
+            "/v{VERSION}/camoufox-{VERSION}-mac.{expected}.zip"
+        )));
+        assert_eq!(PIN.directory, format!("{VERSION}-{}", &PIN.sha256[..8]));
+        assert_eq!(PIN.sha256.len(), 64);
+        assert!(PIN.sha256.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert_eq!(PIN.bytes, expected_bytes);
+        let mut seen = std::collections::BTreeSet::new();
+        for row in PIN.manifest.lines() {
+            let mut cols = row.splitn(3, ' ');
+            let hash = cols.next().unwrap();
+            assert_eq!(hash.len(), 64);
+            assert!(hash.bytes().all(|b| b.is_ascii_hexdigit()));
+            assert!(cols.next().unwrap().parse::<u64>().unwrap() > 0);
+            let relative = cols.next().unwrap();
+            assert!(Path::new(relative)
+                .components()
+                .all(|c| matches!(c, std::path::Component::Normal(_))));
+            assert!(seen.insert(relative));
+        }
+        for file in [
+            "MacOS/camoufox",
+            "MacOS/XUL",
+            "Resources/omni.ja",
+            "Resources/browser/omni.ja",
+            "Resources/camoufox.cfg",
+            "Resources/application.ini",
+        ] {
+            assert!(seen.contains(file), "{file}");
+        }
+    }
 
     #[test]
     fn browser_preferences_are_private_and_only_use_validated_local_routes() {

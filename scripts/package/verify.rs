@@ -55,10 +55,15 @@ pub(super) fn application(build: &Build, app: &Path) -> Result<()> {
     {
         return Err("应用信息与项目版本不符。".into());
     }
-    run(Command::new("/usr/bin/lipo")
-        .arg(&native)
-        .args(["-verify_arch", "arm64"]))?;
+    let archs = capture(Command::new("/usr/bin/lipo").arg("-archs").arg(&native))?;
+    if archs.trim() != build.arch.cpu() {
+        return Err("应用架构与安装包不一致。".into());
+    }
     let binary = fs::read(&native)?;
+    let expected_asset = format!("-mac.{}.zip", build.arch.cpu());
+    if !contains(&binary, expected_asset.as_bytes()) {
+        return Err("内核下载架构与安装包不一致。".into());
+    }
     let links = capture(Command::new("/usr/bin/otool").arg("-L").arg(&native))?;
     if links.contains("libnode")
         || [

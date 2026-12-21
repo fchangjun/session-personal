@@ -12,8 +12,33 @@ impl Browser {
     }
 }
 
+// Release checks use a dedicated root on each Mac. Exercise the real installer
+// and protocol handshake without loading a website or personal credentials.
 #[test]
-#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+#[ignore = "requires SESSION_TEST_CAMOUFOX_ROOT and downloads the pinned macOS build if absent"]
+fn release_camoufox_install_and_launch() {
+    let root = std::path::PathBuf::from(
+        std::env::var_os("SESSION_TEST_CAMOUFOX_ROOT").expect("provide an isolated test cache"),
+    );
+    assert!(root.is_absolute());
+    let cancel = Arc::new(AtomicBool::new(false));
+    let progress = std::sync::atomic::AtomicU8::new(0);
+    let result = install_camoufox(&cancel, &progress).unwrap();
+    assert_eq!(result["status"], "installed");
+    let exe = camoufox::executable().unwrap();
+    assert!(exe.starts_with(root.join(camoufox::PIN.directory)));
+    let mut browser = Browser::launch(None, 1280, 800, true, cancel).unwrap();
+    let profile = browser._profile.path().to_owned();
+    let pages = browser.pages().unwrap();
+    assert_eq!(pages.len(), 1);
+    assert_eq!(pages[0].url, "about:blank");
+    assert!(browser.alive());
+    drop(browser);
+    assert!(!profile.exists());
+}
+
+#[test]
+#[ignore = "requires the matching Camoufox macOS build"]
 fn offline_camoufox_window_uses_a_fresh_profile_and_private_pipeline() {
     // Exercise the same visible-window flags as the desktop app. Requests
     // stay inside the local fixture and the browser closes with this test.
@@ -39,7 +64,7 @@ fn offline_camoufox_window_uses_a_fresh_profile_and_private_pipeline() {
 }
 
 #[test]
-#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+#[ignore = "requires the matching Camoufox macOS build"]
 fn offline_camoufox_identity_recheck_and_cleanup() {
     let cancel = Arc::new(AtomicBool::new(false));
     let mut b = Browser::launch(None, 1280, 800, true, cancel.clone()).unwrap();
@@ -82,7 +107,7 @@ fn offline_camoufox_identity_recheck_and_cleanup() {
 }
 
 #[test]
-#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+#[ignore = "requires the matching Camoufox macOS build"]
 fn offline_camoufox_trace_refuses_a_wrong_mime_or_challenge() {
     let mut b = Browser::launch(None, 1280, 800, true, Arc::default()).unwrap();
     let url = "https://www.cloudflare.com/cdn-cgi/trace";
@@ -129,7 +154,7 @@ fn session_input_validation_and_secure_chunking() {
 }
 
 #[test]
-#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+#[ignore = "requires the matching Camoufox macOS build"]
 fn offline_camoufox_browser_pipe_frames_and_cleanup() {
     let cancel = Arc::new(AtomicBool::new(false));
     let mut browser = Browser::launch(None, 1280, 800, true, cancel.clone()).unwrap();
@@ -185,7 +210,7 @@ fn offline_camoufox_browser_pipe_frames_and_cleanup() {
 }
 
 #[test]
-#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+#[ignore = "requires the matching Camoufox macOS build"]
 fn offline_camoufox_identity_session_settings_and_challenge() {
     let mut b = Browser::launch(None, 1280, 800, true, Arc::new(AtomicBool::new(false))).unwrap();
     let endpoint = "https://chatgpt.com/api/auth/session";
@@ -223,7 +248,7 @@ fn offline_camoufox_identity_session_settings_and_challenge() {
 }
 
 #[test]
-#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+#[ignore = "requires the matching Camoufox macOS build"]
 fn offline_camoufox_proxy_probe_fails_closed() {
     let mut b = Browser::launch(None, 1280, 800, true, Arc::new(AtomicBool::new(false))).unwrap();
     let first = "https://www.cloudflare.com/cdn-cgi/trace";
@@ -236,7 +261,7 @@ fn offline_camoufox_proxy_probe_fails_closed() {
 }
 
 #[test]
-#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+#[ignore = "requires the matching Camoufox macOS build"]
 fn offline_camoufox_settings_requires_exact_identity_and_preserves_drafts() {
     let mut b = Browser::launch(None, 1280, 800, true, Arc::new(AtomicBool::new(false))).unwrap();
     let home = "https://chatgpt.com/";
@@ -299,7 +324,7 @@ fn offline_camoufox_settings_requires_exact_identity_and_preserves_drafts() {
 }
 
 #[test]
-#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+#[ignore = "requires the matching Camoufox macOS build"]
 fn offline_camoufox_hosted_checkout_uses_temporary_site_tab_and_cancellation_interrupts_eval() {
     let cancel = Arc::new(AtomicBool::new(false));
     let mut b = Browser::launch(None, 1280, 800, true, cancel.clone()).unwrap();
@@ -338,7 +363,7 @@ fn offline_camoufox_hosted_checkout_uses_temporary_site_tab_and_cancellation_int
 }
 
 #[test]
-#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+#[ignore = "requires the matching Camoufox macOS build"]
 fn offline_camoufox_trace_rejects_redirection_to_a_valid_body() {
     let mut b = Browser::launch(None, 1280, 800, true, Arc::new(AtomicBool::new(false))).unwrap();
     let trace = "https://www.cloudflare.com/cdn-cgi/trace";
@@ -357,7 +382,7 @@ fn offline_camoufox_trace_rejects_redirection_to_a_valid_body() {
 }
 
 #[test]
-#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+#[ignore = "requires the matching Camoufox macOS build"]
 fn offline_camoufox_sends_both_probes_through_the_selected_bridge() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();

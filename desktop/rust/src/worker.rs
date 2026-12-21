@@ -572,7 +572,7 @@ mod tests {
         assert!(service.ask("login", json!({"token":"ignored"})).is_err());
     }
     #[test]
-    #[ignore = "requires the pinned Camoufox macOS arm64 build"]
+    #[ignore = "requires the matching Camoufox macOS build"]
     fn offline_camoufox_local_mode_never_receives_node_data() {
         let mut service = Service::default();
         assert!(service
@@ -596,7 +596,7 @@ mod tests {
         assert!(service.task.is_none());
     }
     #[test]
-    #[ignore = "requires the pinned Camoufox macOS arm64 build"]
+    #[ignore = "requires the matching Camoufox macOS build"]
     fn offline_camoufox_account_change_stops_before_checkout() {
         let mut service = Service::default();
         service.ask("useLocalNetwork", json!({})).unwrap();

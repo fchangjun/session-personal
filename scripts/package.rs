@@ -20,7 +20,36 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const APP: &str = "Session 个人订阅.app";
 const CRATE: &str = "desktop/rust";
 const GUIDE: &str = "使用前请读.txt";
-const TARGET: &str = "aarch64-apple-darwin";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MacArch {
+    Apple,
+    Intel,
+}
+
+impl MacArch {
+    fn parse(name: &str) -> Result<Self> {
+        match name {
+            "arm64" | "aarch64" => Ok(Self::Apple),
+            "x86_64" => Ok(Self::Intel),
+            _ => Err("请选择 arm64（Apple 芯片）或 x86_64（Intel）。".into()),
+        }
+    }
+
+    fn cpu(self) -> &'static str {
+        match self {
+            Self::Apple => "arm64",
+            Self::Intel => "x86_64",
+        }
+    }
+
+    fn triple(self) -> &'static str {
+        match self {
+            Self::Apple => "aarch64-apple-darwin",
+            Self::Intel => "x86_64-apple-darwin",
+        }
+    }
+}
 
 fn run(cmd: &mut Command) -> Result<()> {
     let status = cmd.status()?;
@@ -66,6 +95,7 @@ fn metadata(args: &[&str]) -> Result<Value> {
 }
 
 struct Build {
+    arch: MacArch,
     version: String,
     build: String,
     target: PathBuf,
@@ -73,9 +103,12 @@ struct Build {
     signing: Signing,
 }
 impl Build {
-    fn new(signing: Signing) -> Result<Self> {
-        if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-            return Err("请使用 Apple 芯片 Mac 的原生 Rust 工具链构建。".into());
+    fn new(signing: Signing, arch: MacArch) -> Result<Self> {
+        if !cfg!(target_os = "macos") {
+            return Err("请在 macOS 上构建并验证安装包。".into());
+        }
+        if cfg!(target_arch = "x86_64") && arch == MacArch::Apple {
+            return Err("请在 Apple 芯片 Mac 的原生终端构建并验证 arm64 版本。".into());
         }
         let meta = metadata(&["--no-deps"])?;
         let version = meta["packages"][0]["version"]
@@ -111,6 +144,7 @@ impl Build {
         paths.sort();
         paths.dedup();
         Ok(Self {
+            arch,
             version,
             build,
             target,
@@ -140,7 +174,13 @@ impl Build {
         }
         run(Command::new("cargo")
             .current_dir(CRATE)
-            .args(["build", "--release", "--locked"])
+            .args([
+                "build",
+                "--release",
+                "--locked",
+                "--target",
+                self.arch.triple(),
+            ])
             .env("CARGO_ENCODED_RUSTFLAGS", flags.join("\x1f")))
     }
 
@@ -154,7 +194,12 @@ impl Build {
             Path::new(CRATE).join("Info.plist"),
             contents.join("Info.plist"),
         )?;
-        fs::copy(self.target.join("release/session-personal"), &native)?;
+        fs::copy(
+            self.target
+                .join(self.arch.triple())
+                .join("release/session-personal"),
+            &native,
+        )?;
         fs::set_permissions(&native, fs::Permissions::from_mode(0o755))?;
         // Pre-rendered 16–1024 px Retina sizes from scripts/mac-icon.swift.
         fs::copy(
@@ -164,7 +209,7 @@ impl Build {
         for file in ["LICENSE", "THIRD_PARTY_NOTICES.md"] {
             fs::copy(file, resources.join(file))?;
         }
-        notices::generate(&resources)?;
+        notices::generate(&resources, self.arch.triple())?;
         run(Command::new("/bin/chmod")
             .args(["-R", "a+rX,go-w"])
             .arg(app))?;
@@ -175,7 +220,8 @@ impl Build {
     }
 
     fn package(&self, output: &Path) -> Result<()> {
-        let final_dir = output.join(format!("v{}", self.version));
+        let version_dir = output.join(format!("v{}", self.version));
+        let final_dir = version_dir.join(self.arch.cpu());
         if fs::symlink_metadata(&final_dir).is_ok() {
             return Err(format!(
                 "{} 已存在，未覆盖。可通过 --output 另选输出父目录。",
@@ -184,7 +230,7 @@ impl Build {
             .into());
         }
         self.compile()?;
-        fs::create_dir_all(output)?;
+        fs::create_dir_all(&version_dir)?;
         let output = fs::canonicalize(output)?;
         let stage = tempfile::Builder::new()
             .prefix(".session-build-")
@@ -192,7 +238,7 @@ impl Build {
         let volume = stage.path().join("install");
         let ready = stage.path().join("verified");
         let app = volume.join(APP);
-        let name = format!("Session-{}-macOS-arm64.dmg", self.version);
+        let name = format!("Session-{}-macOS-{}.dmg", self.version, self.arch.cpu());
         let image = ready.join(&name);
         let guide = self
             .signing
@@ -206,7 +252,7 @@ impl Build {
         symlink("/Applications", volume.join("Applications"))?;
         run(Command::new("/usr/bin/hdiutil")
             .args(["create", "-quiet", "-volname"])
-            .arg(format!("Session {} arm64", self.version))
+            .arg(format!("Session {} {}", self.version, self.arch.cpu()))
             .arg("-srcfolder")
             .arg(&volume)
             .args(["-fs", "HFS+", "-format", "UDZO"])
@@ -234,9 +280,15 @@ impl Build {
 fn execute() -> Result<()> {
     let mut output = PathBuf::from("outputs");
     let mut release = false;
+    let mut arch = None;
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
+            "--arch" if arch.is_none() => {
+                arch = Some(MacArch::parse(
+                    &args.next().ok_or("--arch 需要指定 arm64 或 x86_64")?,
+                )?);
+            }
             "--output" => {
                 let base = env::var_os("SESSION_BUILD_CWD")
                     .map(PathBuf::from)
@@ -249,7 +301,7 @@ fn execute() -> Result<()> {
             }
             "--release" if !release => release = true,
             "--help" | "-h" => {
-                println!("用法 ./build.command [--output 输出父目录] [--release]\n默认使用本机临时签名。--release 需要指定 Developer ID 并会向 Apple 提交公证。");
+                println!("用法 ./build.command [--arch arm64|x86_64] [--output 输出父目录] [--release]\n默认构建本机架构，使用本机临时签名。--release 需要指定 Developer ID 并会向 Apple 提交公证。");
                 return Ok(());
             }
             _ => return Err(format!("无法识别的参数 {arg}").into()),
@@ -260,7 +312,8 @@ fn execute() -> Result<()> {
     } else {
         Signing::AdHoc
     };
-    Build::new(signing)?.package(&std::path::absolute(output)?)
+    let arch = arch.unwrap_or(MacArch::parse(env::consts::ARCH)?);
+    Build::new(signing, arch)?.package(&std::path::absolute(output)?)
 }
 
 fn main() -> ExitCode {
@@ -269,6 +322,27 @@ fn main() -> ExitCode {
         Err(e) => {
             eprintln!("打包失败，{e}");
             ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mac_arch_selects_the_exact_rust_target_and_mach_cpu() {
+        for (name, cpu, triple) in [
+            ("arm64", "arm64", "aarch64-apple-darwin"),
+            ("aarch64", "arm64", "aarch64-apple-darwin"),
+            ("x86_64", "x86_64", "x86_64-apple-darwin"),
+        ] {
+            let arch = MacArch::parse(name).unwrap();
+            assert_eq!(arch.cpu(), cpu);
+            assert_eq!(arch.triple(), triple);
+        }
+        for unsupported in ["", "x86", "amd64", "universal", "../arm64"] {
+            assert!(MacArch::parse(unsupported).is_err());
         }
     }
 }

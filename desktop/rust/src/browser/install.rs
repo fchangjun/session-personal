@@ -1,5 +1,6 @@
 //! Optional, explicit component installation. Stage beside the final folder
 //! and publish only after both the archive and the extracted build check out.
+use super::camoufox::PIN;
 use super::*;
 use ring::digest::{Context, SHA256};
 use std::{
@@ -15,8 +16,6 @@ use std::{
     sync::atomic::AtomicU8,
 };
 
-const URL: &str = "https://github.com/daijro/camoufox/releases/download/v156.0.1-beta.36/camoufox-156.0.1-beta.36-mac.arm64.zip";
-const SIZE: u64 = 1_289_762_241;
 const SPACE: u64 = 4_500_000_000;
 
 pub fn install_progress(phase: u8) -> String {
@@ -137,8 +136,8 @@ pub(super) fn verify(
 
 fn publish(stage: &Path, root: &Path, cancel: &AtomicBool) -> Reply {
     check(cancel)?;
-    let metadata = json!({"version":"156.0.1","build":"beta.36","sha256":camoufox::ARCHIVE_SHA256,
-        "asset_size":SIZE,"prerelease":true});
+    let metadata = json!({"version":"156.0.1","build":"beta.36","sha256":PIN.sha256,
+        "asset_size":PIN.bytes,"prerelease":true});
     fs::set_permissions(stage, fs::Permissions::from_mode(0o700)).map_err(|_| fail())?;
     let mut file = File::options()
         .write(true)
@@ -151,7 +150,7 @@ fn publish(stage: &Path, root: &Path, cancel: &AtomicBool) -> Reply {
     drop(file);
     camoufox::executable_in(stage).ok_or_else(fail)?;
     check(cancel)?;
-    let dest = root.join(camoufox::DIRECTORY);
+    let dest = root.join(PIN.directory);
     if dest.symlink_metadata().is_err() {
         if let Err(error) = fs::rename(stage, &dest) {
             if dest.symlink_metadata().is_err() {
@@ -178,7 +177,7 @@ pub fn install_camoufox(cancel: &AtomicBool, progress: &AtomicU8) -> Reply {
         camoufox::verify_runtime(&existing, cancel)?;
         return Ok(json!({"status":"installed"}));
     }
-    if root.join(camoufox::DIRECTORY).symlink_metadata().is_ok() {
+    if root.join(PIN.directory).symlink_metadata().is_ok() {
         return Err(issue(
             "CAMOUFOX_INCOMPLETE",
             "内核目录已有不完整的同版本文件，请先移走该目录，或在安装说明中查看处理方法。",
@@ -226,18 +225,18 @@ pub fn install_camoufox(cancel: &AtomicBool, progress: &AtomicU8) -> Reply {
             "--speed-time",
             "60",
             "--max-filesize",
-            &SIZE.to_string(),
+            &PIN.bytes.to_string(),
             "--output",
         ])
         .arg(&archive)
-        .arg(URL);
+        .arg(PIN.url);
     run(
         &mut download,
         cancel,
         || {
             let size = archive.metadata().map_or(0, |m| m.len());
             progress.store(
-                (size.saturating_mul(100) / SIZE).min(99) as u8,
+                (size.saturating_mul(100) / PIN.bytes).min(99) as u8,
                 Ordering::Release,
             );
         },
@@ -249,7 +248,7 @@ pub fn install_camoufox(cancel: &AtomicBool, progress: &AtomicU8) -> Reply {
         },
     )?;
     progress.store(100, Ordering::Release);
-    verify(&archive, SIZE, camoufox::ARCHIVE_SHA256, cancel)?;
+    verify(&archive, PIN.bytes, PIN.sha256, cancel)?;
     progress.store(101, Ordering::Release);
     let mut extract = Command::new("/usr/bin/ditto");
     extract.args(["-x", "-k"]).arg(&archive).arg(&stage);
@@ -302,17 +301,17 @@ mod tests {
             publish(&path, dir, &cancel).unwrap_err()["code"],
             "CANCELLED"
         );
-        assert!(!dir.join(camoufox::DIRECTORY).exists());
+        assert!(!dir.join(PIN.directory).exists());
         cancel.store(false, Ordering::Release);
         publish(&path, dir, &cancel).unwrap();
         let exe = camoufox::find(dir).unwrap();
-        assert!(exe.starts_with(dir.join(camoufox::DIRECTORY)));
+        assert!(exe.starts_with(dir.join(PIN.directory)));
         // Valid-looking metadata alone never authorizes the fixture binary.
         assert_eq!(
             camoufox::verify_runtime(&exe, &cancel).unwrap_err()["code"],
             "CAMOUFOX_INCOMPLETE"
         );
-        let meta = dir.join(camoufox::DIRECTORY).join("version.json");
+        let meta = dir.join(PIN.directory).join("version.json");
         assert_eq!(meta.metadata().unwrap().permissions().mode() & 0o777, 0o600);
         assert_eq!(
             meta.parent()
@@ -325,6 +324,17 @@ mod tests {
             0o700
         );
         let contents = fs::read(&meta).unwrap();
+        let mut wrong_arch: Value = serde_json::from_slice(&contents).unwrap();
+        wrong_arch["sha256"] = json!(if cfg!(target_arch = "x86_64") {
+            "0ad5663e40f4a2a836e28747256b79f39a5105905f1b244139a7a391f85fda32"
+        } else {
+            "abe133d2b1c7a8afe5a6af5f44adfd3169b16d4cc2268e99a81a41a6853f5782"
+        });
+        fs::write(&meta, wrong_arch.to_string()).unwrap();
+        assert_eq!(
+            camoufox::find(dir).unwrap_err()["code"],
+            "CAMOUFOX_INCOMPLETE"
+        );
         fs::write(&meta, b"{}").unwrap();
         assert_eq!(
             camoufox::find(dir).unwrap_err()["code"],
@@ -333,7 +343,7 @@ mod tests {
         assert!(publish(&stage(dir), dir, &cancel).is_err());
         assert_eq!(fs::read(&meta).unwrap(), b"{}");
         fs::write(meta, contents).unwrap();
-        fs::rename(dir.join(camoufox::DIRECTORY), dir.join(camoufox::VERSION)).unwrap();
+        fs::rename(dir.join(PIN.directory), dir.join(camoufox::VERSION)).unwrap();
         let exe = camoufox::find(dir).unwrap();
         fs::remove_file(&exe).unwrap();
         std::os::unix::fs::symlink("/usr/bin/true", exe).unwrap();

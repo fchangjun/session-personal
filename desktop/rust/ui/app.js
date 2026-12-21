@@ -1220,8 +1220,9 @@ async function showReleases() {
   toast('已在默认浏览器打开 GitHub 版本页面。');
 }
 function settings() {
+  const cpu = S.camoufox.arch === 'x86_64' ? ' · Intel' : S.camoufox.arch === 'arm64' ? ' · Apple 芯片' : '';
   const items = [
-    create('div', 'Session · 个人订阅' + ($('preview').hidden ? ' ' + S.version : ' · 开发预览')),
+    create('div', 'Session · 个人订阅' + ($('preview').hidden ? ' ' + S.version : ' · 开发预览') + cpu),
     create('p','Camoufox ' + S.camoufox.version + (S.camoufox.ready ? ' 已就绪。' : ' 尚未就绪。') + '启用浏览器自带的指纹保护，关闭 WebRTC。结束会话后清理临时浏览数据。'),
     create('p','本机环境沿用系统网络设置。代理环境只通过指定节点连接，失败时不会自动切换到本机环境。'),
     create('p','勾选保存后，节点密码、完整卡号和账单等资料会明文存入 ~/.config/chatgpt-session-launcher/personal-v2/profiles.json。登录凭证和安全码不会写入。'),

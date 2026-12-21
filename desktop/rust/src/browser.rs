@@ -55,7 +55,7 @@ pub fn require_installed() -> Result<(), Value> {
 pub fn availability() -> Value {
     let fox = camoufox::executable();
     json!({"camoufox":{
-        "version":camoufox::VERSION, "ready":fox.is_ok(), "error":fox.err()
+        "version":camoufox::VERSION,"arch":camoufox::PIN.arch,"ready":fox.is_ok(), "error":fox.err()
     }})
 }
 

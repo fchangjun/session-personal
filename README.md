@@ -10,11 +10,13 @@
 
 **最后一步，你亲自在 ChatGPT 官网确认付款。**
 
-### [↓ 下载 Session 1.3.0 · Mac 公开预览版 · Apple 芯片](https://github.com/fchangjun/session-personal/releases/download/v1.3.0/Session-1.3.0-macOS-arm64.dmg)
+### 下载 Session 1.3.1 · Mac 公开预览版
 
-[安装指南](docs/install.md)　·　**[低价订阅焚决](docs/ph-subscription-guide/)**　·　[版本说明与校验值](https://github.com/fchangjun/session-personal/releases/tag/v1.3.0)　·　[已发布版本](https://github.com/fchangjun/session-personal/releases)　·　[更新记录](CHANGELOG.md)　·　[从源码运行](docs/development.md)
+**[↓ Apple 芯片版（arm64）](https://github.com/fchangjun/session-personal/releases/download/v1.3.1/Session-1.3.1-macOS-arm64.dmg)　·　[↓ Intel 版（x86_64）](https://github.com/fchangjun/session-personal/releases/download/v1.3.1/Session-1.3.1-macOS-x86_64.dmg)**
 
-Apple 芯片 Mac　·　macOS 14 及以上　·　首次使用可按需安装 Camoufox　·　[仅限非商业使用](LICENSE)
+[安装指南](docs/install.md)　·　**[低价订阅焚决](docs/ph-subscription-guide/)**　·　[版本说明与校验值](https://github.com/fchangjun/session-personal/releases/tag/v1.3.1)　·　[已发布版本](https://github.com/fchangjun/session-personal/releases)　·　[更新记录](CHANGELOG.md)　·　[从源码运行](docs/development.md)
+
+macOS 14 及以上　·　在「苹果菜单 → 关于本机」查看芯片或处理器　·　[仅限非商业使用](LICENSE)
 
 预览版使用临时签名，未经 Apple 公证，未通过本机 Gatekeeper 分发检查，macOS 可能阻止打开。[查看签名与校验说明](docs/install.md)
 

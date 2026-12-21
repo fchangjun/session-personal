@@ -1,4 +1,4 @@
-use super::{capture, metadata, Result, TARGET};
+use super::{capture, metadata, Result};
 use serde_json::Value;
 use std::{collections::BTreeMap, fmt::Write, fs, path::Path, process::Command};
 
@@ -45,8 +45,8 @@ fn texts(pkg: &Value) -> Result<Vec<String>> {
     Ok(bodies)
 }
 
-pub(super) fn generate(resources: &Path) -> Result<()> {
-    let info = metadata(&["--offline", "--filter-platform", TARGET])?;
+pub(super) fn generate(resources: &Path, target: &str) -> Result<()> {
+    let info = metadata(&["--offline", "--filter-platform", target])?;
     let mut out=String::from("Rust dependencies and build tools for macOS\nOriginal license terms apply. The links provide unmodified crate sources, including MPL-2.0 components.\n\n");
     let mut licenses: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for pkg in info["packages"].as_array().ok_or("无法读取依赖列表")? {

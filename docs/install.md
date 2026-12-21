@@ -1,31 +1,56 @@
 # 在 Mac 上安装 Session
 
-**[下载 Session 1.3.0 · Mac 公开预览版](https://github.com/fchangjun/session-personal/releases/download/v1.3.0/Session-1.3.0-macOS-arm64.dmg)**　·　[SHA-256 校验文件](https://github.com/fchangjun/session-personal/releases/download/v1.3.0/Session-1.3.0-macOS-arm64.dmg.sha256)　·　[发布说明](https://github.com/fchangjun/session-personal/releases/tag/v1.3.0)
+[Session 1.3.1 公开预览版](https://github.com/fchangjun/session-personal/releases/tag/v1.3.1)（构建 5）适用于 **macOS 14 或更新版**。打开左上角苹果菜单，选择「关于本机」，根据「芯片」或「处理器」一栏下载。
 
-本版为 **1.3.0（构建 4）**，适用于 Apple 芯片 Mac 和 macOS 14 或更新版。安装镜像约 4.93 MB，Camoufox 由应用按需下载。无需预装其他浏览器或开发工具。
+| 「关于本机」显示 | 安装包 | 大小 | SHA-256 |
+| --- | --- | ---: | --- |
+| Apple M 系列 | [下载 Apple 芯片版（arm64）](https://github.com/fchangjun/session-personal/releases/download/v1.3.1/Session-1.3.1-macOS-arm64.dmg) | 4.93 MB | [下载校验文件](https://github.com/fchangjun/session-personal/releases/download/v1.3.1/Session-1.3.1-macOS-arm64.dmg.sha256) |
+| Intel 处理器 | [下载 Intel 版（x86_64）](https://github.com/fchangjun/session-personal/releases/download/v1.3.1/Session-1.3.1-macOS-x86_64.dmg) | 4.80 MB | [下载校验文件](https://github.com/fchangjun/session-personal/releases/download/v1.3.1/Session-1.3.1-macOS-x86_64.dmg.sha256) |
+
+Camoufox 由应用按需下载。无需预装其他浏览器或开发工具。
 
 > [!WARNING]
 > 应用使用临时签名，未经 Apple 公证，本机 Gatekeeper 分发检查未通过。macOS 可能阻止首次启动。请核对来源并参阅 [Apple 的说明](https://support.apple.com/zh-cn/102445)。来源不明、摘要不一致或系统提示有害时，请停止安装。
 
 ## 安装或升级应用
 
-1. 将 DMG 和同名的 `.sha256` 校验文件放在同一目录。在该目录执行下面的命令，确认结果为 `OK`。摘要用于核对下载文件的完整性，不能验证开发者身份。
+1. 将 DMG 和同名的 `.sha256` 校验文件放在同一目录。在该目录执行对应架构的命令，确认结果为 `OK`。摘要用于核对下载文件的完整性，不能验证开发者身份。
 2. 完成正在进行的操作，结束会话并退出旧版。打开镜像，把「Session 个人订阅」拖入「应用程序」。如果已有旧版，选择替换。
-3. 推出镜像，再从「应用程序」启动。可在「设置」第一行核对版本。
+3. 推出镜像，再从「应用程序」启动。可在「设置」第一行核对版本和架构。
 
 ```sh
-shasum -a 256 -c Session-1.3.0-macOS-arm64.dmg.sha256
+# Apple 芯片版
+shasum -a 256 -c Session-1.3.1-macOS-arm64.dmg.sha256
+
+# Intel 版
+shasum -a 256 -c Session-1.3.1-macOS-x86_64.dmg.sha256
 ```
 
-本版 DMG 的 SHA-256 为 `7be966e8542c8e88a7c948f45f11a6459a5d2f29e2fd8bf063a8c8d2aa9146f1`。
+<details>
+<summary>手动核对两份 DMG 的 SHA-256</summary>
+
+- Apple 芯片版（arm64） `696c90e87685dc67d2f3e8e2209e77d5632d77c9ecc33c8890c658495b1fce0f`
+- Intel 版（x86_64） `6765bbb8838c79ec2644dba6ac042ddd3bffbf0ce9ca8bb913ccb354ec39e414`
+
+</details>
 
 ## 安装 Camoufox
 
-1. 打开「选择环境」。应用会检测 [Camoufox 156.0.1-beta.36](https://github.com/daijro/camoufox/releases/tag/v156.0.1-beta.36) 的 macOS arm64 版本。已就绪时可直接继续。
+1. 打开「选择环境」。应用会检测与当前安装包架构匹配的 [Camoufox 156.0.1-beta.36](https://github.com/daijro/camoucat/releases/tag/v156.0.1-beta.36)。已就绪时可直接继续。
 2. 若提示缺少内核，点击「安装内核」，再点「下载并安装」。应用通过系统网络从 GitHub 下载约 1.3 GB 的文件。安装时需 4.5 GB 可用空间，内核解压后约 2.5 GB。下载不使用应用内的节点设置，可在进度提示旁取消。
 3. 应用校验下载文件和内核，安装完成后自动重新检测。下载失败时请确认系统网络能访问 GitHub 并检查可用空间，再重试。
 
-内核保存在 `~/Library/Caches/camoufox/browsers/official/156.0.1-beta.36-0ad5663e/`。也能识别同目录下匹配的 `156.0.1-beta.36/`。若提示安装不完整，请先退出所有使用该内核的程序，仅将对应版本目录移到别处备份，再点「重新检测」并按提示安装。该缓存可能与其他程序共用，请勿直接清空整个缓存。内核压缩包的 SHA-256 为 `0ad5663e40f4a2a836e28747256b79f39a5105905f1b244139a7a391f85fda32`。
+<details>
+<summary>查看内核缓存、校验值与修复方法</summary>
+
+缓存根目录为 `~/Library/Caches/camoufox/browsers/official/`。两种架构分别保存，应用也能识别根目录下与当前架构匹配的 `156.0.1-beta.36/`。
+
+- Apple 芯片版使用 `156.0.1-beta.36-0ad5663e/`，压缩包的 SHA-256 为 `0ad5663e40f4a2a836e28747256b79f39a5105905f1b244139a7a391f85fda32`。
+- Intel 版使用 `156.0.1-beta.36-abe133d2/`，压缩包的 SHA-256 为 `abe133d2b1c7a8afe5a6af5f44adfd3169b16d4cc2268e99a81a41a6853f5782`。
+
+若提示安装不完整，请先退出所有使用该内核的程序，仅将对应版本目录移到别处备份，再点「重新检测」并按提示安装。该缓存可能与其他程序共用，请勿直接清空整个缓存。
+
+</details>
 
 ## 核对账号与填写付款资料
 

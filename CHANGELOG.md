@@ -2,9 +2,17 @@
 
 安装包和对应的源代码入口见 [GitHub Releases](https://github.com/fchangjun/session-personal/releases)。每次更新请先阅读该版本的系统要求和签名说明。
 
+## 1.3.1 · 公开预览 · 2026 年 12 月 21 日
+
+[下载 Apple 芯片版或 Intel 版](https://github.com/fchangjun/session-personal/releases/tag/v1.3.1)　·　[安装与升级说明](docs/install.md)
+
+- 新增 Intel Mac 原生安装包，保留 Apple 芯片版。两版均适用于 macOS 14 及以上，在「设置」可查看当前版本和架构。
+- 按应用架构安装对应的 Camoufox。两版分别校验压缩包和核心文件，保留已安装的匹配内核。
+- 首页新增[低价订阅焚决](docs/ph-subscription-guide/)入口。教程增加章节导航，手机截图按步骤并排展示，点击可看原图。
+
 ## 1.3.0 · 公开预览 · 2026 年 12 月 21 日
 
-[下载这个版本的 Mac 安装包](https://github.com/fchangjun/session-personal/releases/tag/v1.3.0)　·　[安装与升级说明](docs/install.md)
+[下载这个版本的 Mac 安装包](https://github.com/fchangjun/session-personal/releases/tag/v1.3.0)　·　[安装与升级说明](https://github.com/fchangjun/session-personal/blob/v1.3.0/docs/install.md)
 
 - 手动填写和自动预填都会先切到官网「银行卡」的新卡表单。应用按控件标识、名称和选中状态定位入口，等到新卡号可输入才继续。已打开的新卡表单会保留，官网保存的旧卡不会被更新。
 - 本机和代理环境统一使用 Camoufox。第二步粘贴本人的 sessionToken 或完整会话 JSON，即可打开独立窗口并核对账号。

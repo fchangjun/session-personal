@@ -163,7 +163,7 @@ fn fixture() -> Browser {
 }
 
 #[test]
-#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+#[ignore = "requires the matching Camoufox macOS build"]
 fn offline_camoufox_manual_checkout_all_plans_and_reuse() {
     let mut b = fixture();
     for plan in ["go", "100", "200", "500", "plus"] {
@@ -188,7 +188,7 @@ fn offline_camoufox_manual_checkout_all_plans_and_reuse() {
 }
 
 #[test]
-#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+#[ignore = "requires the matching Camoufox macOS build"]
 fn offline_camoufox_card_input_stays_bound_when_clearing_moves_focus() {
     let mut b = fixture();
     let page = b.pages().unwrap().remove(0);
@@ -234,7 +234,7 @@ fn offline_camoufox_card_input_stays_bound_when_clearing_moves_focus() {
 }
 
 #[test]
-#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+#[ignore = "requires the matching Camoufox macOS build"]
 fn offline_camoufox_billing_and_card_readback_without_submission() {
     billing_readback(fixture());
 }
@@ -278,7 +278,7 @@ const PAYMENT_TABS: &str = r#"<!doctype html><body data-clicks="0">
   </script>"#;
 
 #[test]
-#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+#[ignore = "requires the matching Camoufox macOS build"]
 fn offline_camoufox_new_card_tab_for_manual_then_prefill() {
     let mut b = fixture();
     b.mock("https://js.stripe.com/card", 200, "text/html", PAYMENT_TABS);
@@ -315,7 +315,7 @@ fn offline_camoufox_new_card_tab_for_manual_then_prefill() {
 }
 
 #[test]
-#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+#[ignore = "requires the matching Camoufox macOS build"]
 fn offline_camoufox_new_card_tab_beats_an_editable_wallet_field() {
     let mut b = fixture();
     // Even if the previous payment option still exposes an eligible input,
@@ -349,7 +349,7 @@ fn offline_camoufox_new_card_tab_beats_an_editable_wallet_field() {
 }
 
 #[test]
-#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+#[ignore = "requires the matching Camoufox macOS build"]
 fn offline_camoufox_new_card_tab_must_change_before_prefill() {
     let mut b = fixture();
     let stuck = r#"<!doctype html><h1>ChatGPT Plus</h1><body data-wrong="0">
@@ -381,7 +381,7 @@ fn offline_camoufox_new_card_tab_must_change_before_prefill() {
 }
 
 #[test]
-#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+#[ignore = "requires the matching Camoufox macOS build"]
 fn offline_camoufox_new_card_tab_inline_checkout_with_wallet_and_mask() {
     let mut b = fixture();
     let pricing = PRICING.replace("location='/checkout/session?plan=plus'",
@@ -417,7 +417,7 @@ fn offline_camoufox_new_card_tab_inline_checkout_with_wallet_and_mask() {
 }
 
 #[test]
-#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+#[ignore = "requires the matching Camoufox macOS build"]
 fn offline_camoufox_new_card_tab_stops_if_the_method_reverts_during_fill() {
     let mut b = fixture();
     let unstable = r#"<!doctype html><body>
@@ -503,7 +503,7 @@ fn billing_readback(mut b: Browser) {
 }
 
 #[test]
-#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+#[ignore = "requires the matching Camoufox macOS build"]
 fn offline_camoufox_wrong_product_blocks_pre_fill() {
     let mut b = fixture();
     b.mock(
@@ -543,7 +543,7 @@ const HOSTED_CHECKOUT: &str = r#"<!doctype html><h1>ChatGPT Plus</h1>
 </form>"#;
 
 #[test]
-#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+#[ignore = "requires the matching Camoufox macOS build"]
 fn offline_camoufox_hosted_handoff_and_saved_card_preserved() {
     let mut b = fixture();
     let hosted = "https://checkout.stripe.com/c/pay/mock?plan=plus";
@@ -571,7 +571,7 @@ fn offline_camoufox_hosted_handoff_and_saved_card_preserved() {
 }
 
 #[test]
-#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+#[ignore = "requires the matching Camoufox macOS build"]
 fn offline_camoufox_does_not_follow_a_second_form_after_input() {
     let mut b = fixture();
     let hosted = "https://pay.openai.com/c/pay/replaced";
@@ -604,7 +604,7 @@ fn offline_camoufox_does_not_follow_a_second_form_after_input() {
 }
 
 #[test]
-#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+#[ignore = "requires the matching Camoufox macOS build"]
 fn offline_camoufox_react_controlled_stripe_accordion_and_partial_address_expand() {
     let mut b = fixture();
     b.mock(
@@ -763,7 +763,7 @@ fn offline_camoufox_react_controlled_stripe_accordion_and_partial_address_expand
 }
 
 #[test]
-#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+#[ignore = "requires the matching Camoufox macOS build"]
 fn offline_camoufox_same_url_pricing_retry_and_native_input_fallback() {
     let mut b = fixture();
     // First attempt sits on #pricing with no matching plan yet, leaving the tab on /?cta_tab=personal#pricing.
@@ -805,7 +805,7 @@ fn offline_camoufox_same_url_pricing_retry_and_native_input_fallback() {
 }
 
 #[test]
-#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+#[ignore = "requires the matching Camoufox macOS build"]
 fn offline_camoufox_only_resumes_the_checkout_opened_by_our_pricing_action() {
     let mut b = fixture();
     let source = b.pages().unwrap().remove(0);
@@ -840,7 +840,7 @@ fn offline_camoufox_only_resumes_the_checkout_opened_by_our_pricing_action() {
 }
 
 #[test]
-#[ignore = "requires the pinned Camoufox macOS arm64 build"]
+#[ignore = "requires the matching Camoufox macOS build"]
 fn offline_camoufox_challenge_pauses_and_resumes_without_reloading_verified_modal() {
     let mut b = fixture();
     b.mock(
